@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="he">
+<head>
+<meta charset="UTF-8">
+<title>Particle Face</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  #status {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #fff;
+    font-family: monospace;
+    font-size: 16px;
+    letter-spacing: 2px;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="status">טוען מודל...</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const status = document.getElementById('status');
+
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.addEventListener('resize', () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; });
+
+// ─── Load & parse OBJ ────────────────────────────────────────────────────────
+
+async function loadOBJ(url) {
+  const res = await fetch(url);
+  const text = await res.text();
+  const verts = [];
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('v ')) continue;
+    const [, x, y, z] = line.trim().split(/\s+/);
+    verts.push([parseFloat(x), parseFloat(y), parseFloat(z)]);
+  }
+  return verts;
+}
+
+function buildParticles(verts, targetCount) {
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  let minZ = Infinity, maxZ = -Infinity;
+  for (const [x, y, z] of verts) {
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  const cz = (minZ + maxZ) / 2;
+  const rangeY = maxY - minY;
+  const scale = 380 / rangeY;   // ~380px tall
+
+  const step = Math.max(1, Math.floor(verts.length / targetCount));
+  const pts = [];
+
+  for (let i = 0; i < verts.length; i += step) {
+    const [ox, oy, oz] = verts[i];
+    const x = (ox - cx) * scale;
+    const y = -(oy - cy) * scale;
+    const z = -(oz - cz) * scale;
+    // scatter physics state
+    pts.push({ x, y, z, sx: 0, sy: 0, vx: 0, vy: 0 });
+  }
+
+  return pts;
+}
+
+// ─── 3D math ─────────────────────────────────────────────────────────────────
+
+function rotY(x, y, z, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return { x: x * c + z * s, y, z: -x * s + z * c };
+}
+
+function project(x, y, z) {
+  const fov = 700;
+  const sc = fov / (fov + z + 120);
+  return { px: x * sc, py: y * sc, sc, fz: z };
+}
+
+// ─── State ────────────────────────────────────────────────────────────────────
+
+let particles = [];
+let rotYAngle = 0, targetY = 0;
+let mx = 0, my = 0;
+let mouseInside = false;
+let t = 0;
+
+const MAX_ROT   = Math.PI * 0.42; // hard clamp — never a full rotation (~76°)
+const SCATTER_R = 70;
+const SCATTER_F = 4.5;
+const SPRING    = 0.06;
+const DAMPING   = 0.84;
+
+document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; mouseInside = true; });
+// when mouse leaves window, smoothly return face to centre
+document.addEventListener('mouseleave', () => { mouseInside = false; });
+
+// ─── Render ───────────────────────────────────────────────────────────────────
+
+function draw() {
+  t += 0.008;
+  ctx.clearRect(0, 0, W, H);
+
+  const cx = W / 2, cy = H / 2;
+  // if mouse left the window, target returns to 0 (centre)
+  const dx = mouseInside ? (mx - cx) / Math.max(1, cx) : 0;
+
+  // Only left/right rotation, away from mouse + subtle idle sway; hard-clamped
+  const raw = dx * 1.1 + Math.sin(t * 0.42) * 0.03;
+  targetY = Math.max(-MAX_ROT, Math.min(MAX_ROT, raw));
+  rotYAngle += (targetY - rotYAngle) * 0.05;
+  rotYAngle = Math.max(-MAX_ROT, Math.min(MAX_ROT, rotYAngle));
+
+  // Project → screen positions
+  const items = particles.map(p => {
+    const r = rotY(p.x, p.y, p.z, rotYAngle);
+    const { px, py, sc, fz } = project(r.x, r.y, r.z);
+    return {
+      p,
+      bx: cx + px,   // base screen x (before scatter)
+      by: cy + py,   // base screen y
+      fz, sc
+    };
+  });
+
+  // Scatter physics — check mouse vs actual draw position
+  for (const it of items) {
+    const { p } = it;
+    const sx = it.bx + p.sx;
+    const sy = it.by + p.sy;
+    const distX = sx - mx;
+    const distY = sy - my;
+    const dist = Math.sqrt(distX * distX + distY * distY);
+
+    if (dist < SCATTER_R && dist > 0.5) {
+      const mag = Math.pow((SCATTER_R - dist) / SCATTER_R, 1.5) * SCATTER_F;
+      p.vx += (distX / dist) * mag;
+      p.vy += (distY / dist) * mag;
+    }
+
+    p.vx -= p.sx * SPRING;
+    p.vy -= p.sy * SPRING;
+    p.vx *= DAMPING;
+    p.vy *= DAMPING;
+    p.sx += p.vx;
+    p.sy += p.vy;
+  }
+
+  // Sort back → front
+  items.sort((a, b) => b.fz - a.fz);
+
+  // Draw
+  for (const { p, bx, by, fz, sc } of items) {
+    const r = Math.max(0.25, 0.75 * sc);
+    const depth = Math.max(0.08, Math.min(1.0, 1.0 - (fz + 130) / 310));
+    ctx.globalAlpha = depth;
+    ctx.beginPath();
+    ctx.arc(bx + p.sx, by + p.sy, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+  }
+
+  ctx.globalAlpha = 1;
+  requestAnimationFrame(draw);
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+
+(async () => {
+  try {
+    const verts = await loadOBJ('https://raw.githubusercontent.com/ofirpeledgemini-ai/files/refs/heads/master/venus_head.obj');
+    particles = buildParticles(verts, 10000);
+    status.remove();
+    draw();
+  } catch (e) {
+    status.textContent = 'שגיאה בטעינה: ' + e.message;
+    console.error(e);
+  }
+})();
+</script>
+</body>
+</html>

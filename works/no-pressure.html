@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>No Pressure — Ofir Peled</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body id="top">
+
+<nav class="main-nav standalone">
+  <a href="../index.html">Home</a>
+  <a href="../index.html#about">Info</a>
+  <a href="../works.html" class="current">Works</a>
+  <a href="mailto:ofirpeled10@gmail.com">Contact</a>
+</nav>
+
+<main class="wrap">
+  <section class="case-hero-image" style="--ar:16/9">
+    <img src="../muza/optimized/cover.jpg" alt="No Pressure cover">
+    <div class="scrim"></div>
+    <h1>No Pressure</h1>
+  </section>
+
+  <section class="case-info">
+    <div class="eyebrow">Intro</div>
+    <div class="content-row">
+      <div class="info-widget-col" style="margin-top:0">
+        <div class="phone-mockup">
+          <div class="screen">
+            <iframe src="../muza/muza%20bianale/index.html" title="No Pressure — interactive app"></iframe>
+          </div>
+        </div>
+        <div class="widget-hint">Tap and drag to explore the map</div>
+      </div>
+      <div class="right-col">
+        <div class="info-row">
+      <span class="year-label">2026</span>
+      <p class="desc">"בלי לחץ" (No Pressure) is an interactive experience designed for a museum's late-night event. This was a team project - we were responsible for being the official ambassadors of the White Night event at the Design Biennale at Muza, guiding visitors and helping them find their way through the wide, attraction-filled space. Visitors follow a playful on-screen map through the space, unlocking a series of stops with a tap, each one revealing a short story about an object or artwork. Every stop finishing rewards visitors with a pink charm/keychain collectible, designed and produced for the event, turning the walk through the museum into a small scavenger hunt.</p>
+    </div>
+        <div class="deliverables" style="margin-top:24px">
+          <div class="d-grid">
+            <div></div>
+            <div>
+              <div class="d-label">Deliverables</div>
+            <ul class="d-list">
+              <li><span class="d-text">Brand Identity</span><span class="d-line"></span><span class="d-dot"></span></li>
+              <li><span class="d-text">Mobile Web App</span><span class="d-line"></span><span class="d-dot"></span></li>
+              <li><span class="d-text">UX/UI Design</span><span class="d-line"></span><span class="d-dot"></span></li>
+              <li><span class="d-text">Interactive Map Design</span><span class="d-line"></span><span class="d-dot"></span></li>
+              <li><span class="d-text">Vibe Coding</span><span class="d-line"></span><span class="d-dot"></span></li>
+              <li><span class="d-text">3D Modeling</span><span class="d-line"></span><span class="d-dot"></span></li>
+              <li><span class="d-text">Social Design</span><span class="d-line"></span><span class="d-dot"></span></li>
+              <li><span class="d-text">Video Editing</span><span class="d-line"></span><span class="d-dot"></span></li>
+            </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="case-gallery" style="display:flex; gap:24px 40px;">
+    <figure style="--ar:1.5; flex:1 1 0; min-width:0;"><img src="../muza/optimized/booth-1.jpg" alt="No Pressure event booth" loading="lazy"></figure>
+    <figure style="--ar:0.99; flex:1 1 0; min-width:0;"><img src="../muza/optimized/wireframes.png" alt="No Pressure app wireframes and UX flow" loading="lazy"></figure>
+  </section>
+
+  <section class="case-gallery hh-row" style="display:flex; gap:24px 40px;">
+    <figure class="hh" data-ratio="0.667"><img src="../muza/optimized/booth-2.jpg" alt="No Pressure charm keychain closeup" loading="lazy"></figure>
+    <figure class="hh" data-ratio="1.4135" style="background:#000"><img src="../muza/optimized/charms.png" alt="No Pressure charm keychains and materials" loading="lazy"></figure>
+  </section>
+
+  <section class="case-gallery">
+    <figure class="full" style="--ar:4.835; background:#000"><img src="../muza/optimized/logos.png" alt="No Pressure logo explorations" loading="lazy"></figure>
+  </section>
+
+  <section class="case-gallery hh-row" style="display:flex; gap:24px 40px;">
+    <figure class="hh" data-ratio="1.6129"><img src="../muza/optimized/after-effects.jpg" alt="No Pressure After Effects screenshot" loading="lazy"></figure>
+    <figure class="hh" data-ratio="0.502"><img src="../muza/optimized/instagram.png" alt="No Pressure Instagram" loading="lazy"></figure>
+  </section>
+
+  <script>
+    (function(){
+      function sync(){
+        document.querySelectorAll('.hh-row').forEach(function(row){
+          var items = row.querySelectorAll('.hh');
+          if (items.length < 2) return;
+          var gap = 40;
+          var rowWidth = row.clientWidth;
+          var sumRatio = 0;
+          items.forEach(function(it){ sumRatio += parseFloat(it.dataset.ratio); });
+          var H = (rowWidth - gap * (items.length - 1)) / sumRatio;
+          items.forEach(function(it){
+            var r = parseFloat(it.dataset.ratio);
+            it.style.flex = 'none';
+            it.style.width = (H * r) + 'px';
+            it.style.height = H + 'px';
+          });
+        });
+      }
+      window.addEventListener('load', sync);
+      window.addEventListener('resize', sync);
+      sync();
+    })();
+  </script>
+
+  <section class="prev-next">
+    <a class="work-link prev-col" href="olive-oil.html">
+      <div class="label">Previous work</div>
+      <div class="title-row">
+        <span class="arrow">←</span>
+        <h3>OLLA Olive Oil</h3>
+      </div>
+    </a>
+    <a class="work-link next-col" href="bathroom.html">
+      <div class="label">Next work</div>
+      <h3>Bathroom Memory</h3>
+      <div class="thumb"><img src="../bathroom/optimized/cover.jpg" alt="Bathroom Memory"></div>
+    </a>
+  </section>
+</main>
+
+</body>
+</html>
