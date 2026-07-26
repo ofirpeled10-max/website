@@ -1,0 +1,33 @@
+# קבצי מקור — לא נדרשים לאתר
+dome.mov
+dome_glow.mov
+logo.mov
+logo_glow.mov
+star.mov
+star_glow.mov
+circle.mov
+circle_glow.mov
+eyerotation.webm
+eyerotation_safari.mov
+render_star.py
+circle 2.mov
+pixel.mov
+star 2.mov
+vestige.mov
+Kamea.mov
+NoName.mov
+dot2dot.mov
+Hanigrar.mov
+map_rendered.webp
+OBJ/
+
+# פונטים שלא בשימוש
+NarkissTam-*.otf
+NarkissYair-Semibold.otf
+
+# קבצי SVG שלא בשימוש
+dots.svg
+לוגוטייפ.svg
+בלי לחץ לוגו.svg
+3 line arrow.svg
+9 line arrow.svg

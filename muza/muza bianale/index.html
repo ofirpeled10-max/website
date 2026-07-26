@@ -1,0 +1,3007 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="בלי לחץ">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <title>בלי לחץ</title>
+  <style>
+    @font-face { font-family: 'NarkissYair'; src: url('NarkissYair-Light.otf')   format('opentype'); font-weight: 300; font-display: swap; }
+    @font-face { font-family: 'NarkissYair'; src: url('NarkissYair-Regular.otf') format('opentype'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: 'NarkissYair'; src: url('NarkissYair-Bold.otf')    format('opentype'); font-weight: 700; font-display: swap; }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html {
+      overscroll-behavior: none;
+      height: 100%;
+      /* iOS Safari — makes sure html fills exactly the visible area */
+      height: -webkit-fill-available;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    body {
+      background: #ffffff;
+      overflow: hidden;
+      overscroll-behavior: none;
+      width: 100%;
+      height: 100%;
+      height: -webkit-fill-available;
+      font-family: 'NarkissYair', 'Helvetica Neue', Arial, sans-serif;
+    }
+
+    #map-container {
+      position: fixed;
+      inset: 0;
+      cursor: grab;
+      user-select: none;
+      /* overflow gestito da body, non qui — altrimenti taglia il transform di pzEl */
+    }
+
+    #map-container:active { cursor: grabbing; }
+
+    #tilt-wrap {
+      width: 100%;
+      height: 100%;
+    }
+
+    #pz-el {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+
+    /* כפתור שקוף מעל הנקודה — hitbox קטן */
+    .dot-tap-btn {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transform: translate(-50%, -50%);
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      z-index: 10;
+    }
+
+
+    #tilt-wrap svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ── Edge indicators ── */
+    .edge-indicator {
+      position: fixed;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #000;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 360;
+      transform: translate(-50%, -50%);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      font-family: 'NarkissYair', sans-serif;
+    }
+    .edge-indicator.visible { opacity: 1; }
+
+    /* ── Buildings — no interaction for now ── */
+
+    /* ── Floating card ── */
+    #building-card {
+      position: fixed;
+      z-index: 200;
+      background: #ffffff;
+      border-radius: 18px;
+      padding: 22px 28px 20px;
+      min-width: 190px;
+      text-align: center;
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.28),
+        0 6px 16px rgba(0, 0, 0, 0.14);
+
+      /* hidden state */
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(10px);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    #building-card.visible {
+      opacity: 1;
+      pointer-events: all;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    #card-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #1a0f14;
+      margin-bottom: 16px;
+      letter-spacing: 0.01em;
+      direction: rtl;
+    }
+
+    #visit-btn {
+      display: inline-block;
+      background: #1a0f14;
+      color: #fff;
+      border: none;
+      border-radius: 30px;
+      padding: 10px 30px;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.18s ease, transform 0.12s ease;
+    }
+
+    #visit-btn:hover  { background: #3d2030; }
+    #visit-btn:active { transform: scale(0.96); }
+
+    #close-btn {
+      position: absolute;
+      top: 10px;
+      left: 12px;   /* left because dir=rtl on body, so this is visually top-right */
+      background: none;
+      border: none;
+      font-size: 16px;
+      line-height: 1;
+      color: #aaa;
+      cursor: pointer;
+      padding: 2px 4px;
+      transition: color 0.15s;
+    }
+    #close-btn:hover { color: #333; }
+
+    /* ── Loading screen ── */
+    #loading {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      color: #64505f;
+      font-size: 16px;
+      background: #ffffff;
+      z-index: 999;
+      transition: opacity 0.4s ease;
+    }
+
+    #loading.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid rgba(100,80,95,0.15);
+      border-top-color: #64505f;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Hint ── */
+    #hint {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(100,80,95,0.5);
+      font-size: 13px;
+      pointer-events: none;
+      letter-spacing: 0.03em;
+      transition: opacity 1s ease;
+    }
+    #hint.hidden { opacity: 0; }
+
+    /* כל ה-UI הקבוע — GPU layer נפרד */
+    #top-bar, #progress-track, #dot-popup, #install-banner, #hint {
+      will-change: opacity, transform;
+    }
+
+    /* ── Top bar ── */
+    #top-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 300;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 20px 2px;
+      gap: 0;
+    }
+    #app-logotype { height: 42px; width: auto; display: block; margin-bottom: -8px; }
+    #timer-display { text-align: center; }
+
+
+    /* ── Dot popup / Bottom Sheet Toast ── */
+    #dot-popup {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 400;
+      background: #fff;
+      border-radius: 20px 20px 0 0;
+      direction: rtl;
+      box-shadow: 0 -4px 40px rgba(0,0,0,0.18);
+      transform: translateY(100%);
+      transition: transform 0.35s cubic-bezier(0.34, 1.1, 0.64, 1),
+                  height 0.35s cubic-bezier(0.34, 1.1, 0.64, 1);
+      will-change: transform;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+    }
+    #dot-popup.visible {
+      transform: translateY(0);
+      pointer-events: all;
+      min-height: 310px;
+    }
+    #dot-popup.expanded {
+      transform: translateY(0);
+      height: 92vh;
+      overflow-y: auto;
+      pointer-events: all;
+    }
+    #dot-popup.dragging {
+      transition: none !important;
+    }
+    #popup-handle-wrap {
+      padding: 12px 0 4px;
+      display: flex;
+      justify-content: center;
+      cursor: grab;
+    }
+    #popup-handle {
+      width: 36px;
+      height: 4px;
+      border-radius: 2px;
+      background: #e0e0e0;
+    }
+    #popup-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 8px 24px 44px;
+      letter-spacing: 0;
+    }
+    #dot-popup-close {
+      position: absolute;
+      top: 12px;
+      left: 16px;
+      background: none;
+      border: none;
+      font-size: 20px;
+      color: #ccc;
+      cursor: pointer;
+      padding: 4px;
+      line-height: 1;
+    }
+    #dot-popup-close:hover { color: #888; }
+    #dot-popup-image {
+      display: block;
+      max-width: 220px;
+      max-height: 130px;
+      width: auto;
+      height: auto;
+      margin: 0 auto 14px;
+      order: 1;
+    }
+    #dot-popup-image:not([src]) { display: none; }
+    #dot-popup-image.glow-always {
+      animation: popup-logo-glow 2.4s ease-in-out infinite;
+    }
+    @keyframes popup-logo-glow {
+      0%, 100% { filter: drop-shadow(0 0 6px rgba(252,131,255,0.45)); }
+      50%      { filter: drop-shadow(0 0 18px rgba(252,131,255,0.95)); }
+    }
+    #dot-popup h3 {
+      font-size: 13px;
+      font-weight: 600;
+      color: #999;
+      text-align: center;
+      line-height: 1.3;
+      order: 5;
+      margin-top: 6px;
+    }
+    #dot-popup.expanded h3 {
+      font-size: 22px;
+      font-weight: 700;
+      color: #1a0f14;
+      order: 2;
+      margin-top: 8px;
+    }
+    #dot-popup.expanded #dot-popup-image {
+      order: 1;
+      margin-bottom: 4px;
+    }
+    #dot-popup.big-logo.expanded #dot-popup-image {
+      max-width: min(360px, calc(100% - 32px));
+      max-height: 260px;
+    }
+    #dot-popup-status {
+      font-size: 13px;
+      color: #888;
+      font-weight: 400;
+      min-height: 18px;
+      text-align: center;
+      order: 2;
+    }
+    #dot-checkin-row {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      order: 3;
+    }
+    #dot-popup.expanded #dot-checkin-row { order: 6; margin-top: 16px; }
+    #dot-checkin-btn {
+      display: block;
+      width: fit-content;
+      min-width: 160px;
+      background: #FF7BFF;
+      color: #000;
+      border: 2px solid transparent;
+      border-radius: 30px;
+      padding: 14px 32px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.1s;
+      font-family: 'NarkissYair', sans-serif;
+    }
+    #dot-checkin-btn:active { transform: scale(0.97); }
+    #dot-checkin-btn.fail   { background: #d8d8d8; color: #aaa; border-color: #d8d8d8; cursor: default; }
+    #dot-checkin-btn.success { background: transparent; color: #FF7BFF; border-color: #FF7BFF; }
+    #dot-checkin-btn.visited-gone { background: transparent; color: #aaa; border-color: transparent; cursor: default; }
+    #dot-checkin-btn:disabled { cursor: default; }
+    #dot-camera-btn {
+      flex: none;
+      width: 44px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      background: transparent;
+      border: 2px solid #FF7BFF;
+      border-radius: 50%;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    #dot-camera-btn:active { transform: scale(0.93); }
+    #dot-camera-btn.done { background: #FF7BFF; }
+    .cam-icon {
+      display: block;
+      width: 22px;
+      height: 22px;
+      background-color: #FF7BFF;
+      -webkit-mask: url('camera.svg') no-repeat center / contain;
+      mask: url('camera.svg') no-repeat center / contain;
+    }
+    #dot-camera-btn.done .cam-icon { background-color: #fff; }
+
+    #dot-charms-link {
+      background: none;
+      border: none;
+      color: #FF7BFF;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 6px 0 0;
+      font-family: 'NarkissYair', sans-serif;
+      display: none;
+      order: 4;
+    }
+    #dot-popup-text {
+      display: none;
+      font-size: 15px;
+      line-height: 1.7;
+      color: #555;
+      text-align: center;
+      order: 6;
+    }
+    #dot-popup-artists {
+      display: none;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #999;
+      text-align: center;
+      margin-top: 14px;
+      order: 7;
+    }
+    #dot-popup-more-hint {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 12px;
+      color: #bbb;
+      text-align: center;
+      margin-top: 4px;
+      order: 6;
+      animation: hint-bounce 1.6s ease-in-out infinite;
+    }
+    #dot-popup-more-hint .hint-arrow { font-size: 14px; }
+    @keyframes hint-bounce {
+      0%, 100% { transform: translateY(0);   opacity: 0.6; }
+      50%      { transform: translateY(-4px); opacity: 1; }
+    }
+    #dot-popup.expanded #dot-popup-more-hint { display: none !important; }
+    #dot-popup.expanded #dot-popup-text    { display: block; order: 3; }
+    #dot-popup.expanded #dot-popup-artists { display: block; order: 4; }
+    #dot-popup.expanded #dot-popup-status  { order: 5; }
+    #dot-popup.expanded #dot-charms-link   { order: 7; }
+
+    /* ── Video overlays ── */
+    .map-overlay {
+      position: fixed;
+      pointer-events: none;
+      z-index: 100;
+      overflow: visible;
+      background: transparent;
+    }
+
+    .map-overlay video {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: transparent;
+    }
+
+
+    /* ── PWA Install Banner (מוטבע במסך 3 של האונבורדינג) ── */
+    #install-banner {
+      display: none;
+      background: #1a0f14;
+      color: #fff;
+      border-radius: 18px;
+      padding: 14px 16px;
+      align-items: center;
+      gap: 12px;
+      direction: rtl;
+      margin-top: 14px;
+      width: 100%;
+    }
+    #install-banner.show { display: flex; }
+    #install-banner img {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+    #install-banner .banner-text {
+      flex: 1;
+    }
+    #install-banner .banner-text strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+    #install-banner .banner-text span {
+      font-size: 12px;
+      opacity: 0.7;
+    }
+    #install-btn {
+      background: #FF7BFF;
+      color: #fff;
+      border: none;
+      border-radius: 20px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #install-dismiss {
+      background: none;
+      border: none;
+      color: rgba(255,255,255,0.5);
+      font-size: 18px;
+      cursor: pointer;
+      padding: 0 4px;
+      flex-shrink: 0;
+    }
+
+    /* ── iOS install guide ── */
+    #ios-guide {
+      position: fixed;
+      inset: 0;
+      z-index: 600;
+      background: rgba(0,0,0,0.6);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+    #ios-guide.show {
+      opacity: 1;
+      pointer-events: all;
+    }
+    #ios-guide-card {
+      background: #fff;
+      border-radius: 20px;
+      padding: 28px 24px 24px;
+      width: min(340px, 90vw);
+      text-align: center;
+      direction: rtl;
+      position: relative;
+    }
+    #ios-guide-card h3 {
+      font-size: 17px;
+      font-weight: 700;
+      color: #1a0f14;
+      margin-bottom: 20px;
+    }
+    .ios-step {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      text-align: right;
+    }
+    .ios-step-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #1a0f14;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .ios-step-text {
+      font-size: 14px;
+      color: #333;
+      line-height: 1.4;
+    }
+    .ios-step-icon {
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+    #ios-guide-close {
+      margin-top: 20px;
+      width: 100%;
+      background: #1a0f14;
+      color: #fff;
+      border: none;
+      border-radius: 30px;
+      padding: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    /* חץ תחתון שמצביע על כפתור השיתוף */
+    #ios-arrow {
+      text-align: center;
+      font-size: 40px;
+      margin-top: 8px;
+      animation: bounce 1s infinite;
+    }
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(8px); }
+    }
+
+    /* ── Mobile layout ── */
+    @media (hover: none) {
+      /* Card becomes a bottom sheet */
+      #building-card {
+        left: 50% !important;
+        top: auto !important;
+        bottom: 32px;
+        transform: translateX(-50%) translateY(20px) !important;
+        min-width: min(320px, 90vw);
+        padding: 24px 28px 22px;
+      }
+      #building-card.visible {
+        transform: translateX(-50%) translateY(0) !important;
+      }
+      #card-title  { font-size: 20px; margin-bottom: 18px; }
+      #visit-btn   { padding: 14px 36px; font-size: 16px; }
+      #close-btn   { font-size: 20px; top: 14px; left: 16px; }
+      #hint { font-size: 12px; bottom: 16px; }
+    }
+
+    /* ── Timer (inside top-bar) ── */
+    #timer-display {
+      font-family: 'NarkissYair', sans-serif;
+      font-size: 17px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.08em;
+      color: #1a0f14;
+      transition: color 1.5s ease;
+    }
+    #timer-display.urgent { color: #FF7BFF; }
+
+    /* ── Onboarding overlay ── */
+    #onboarding {
+      position: fixed;
+      inset: 0;
+      z-index: 800;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      padding: 20px 28px 36px;
+      direction: rtl;
+      transition: opacity 0.4s ease;
+    }
+    #onboarding.hidden { opacity: 0; pointer-events: none; }
+    #onboard-header {
+      width: 100%;
+      margin-bottom: 0;
+      direction: ltr;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #onboard-back-btn {
+      background: none;
+      border: none;
+      font-size: 26px;
+      color: #FF7BFF;
+      cursor: pointer;
+      padding: 0 4px;
+      line-height: 1;
+      visibility: hidden;
+    }
+    #onboard-timer {
+      font-family: 'NarkissYair', sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #1a0f14;
+      font-variant-numeric: tabular-nums;
+    }
+    #onboard-timer.urgent { color: #FF7BFF; }
+    #onboard-arrow-wrap { width: min(170px, 44vw); margin: 20px auto 0; }
+    #onboard-arrow-wrap svg { width: 100%; height: auto; display: block; }
+    #onboard-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      text-align: center;
+    }
+    #onboard-logo { height: min(120px, 28vw); width: auto; }
+    #onboard-title {
+      font-size: 24px;
+      font-weight: 700;
+      color: #1a0f14;
+      line-height: 1.3;
+    }
+    #onboard-text {
+      font-size: 16px;
+      color: #555;
+      line-height: 1.7;
+    }
+    #onboard-btn {
+      display: block;
+      width: 100%;
+      background: #FF7BFF;
+      color: #fff;
+      border: none;
+      border-radius: 30px;
+      padding: 16px;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: 'NarkissYair', sans-serif;
+      margin-top: 8px;
+    }
+    #onboard-btn:active { transform: scale(0.97); }
+
+    /* ── Bottom toolbar ── */
+    #bottom-toolbar {
+      position: fixed;
+      bottom: max(0px, env(safe-area-inset-bottom));
+      left: 0; right: 0;
+      z-index: 350;
+      pointer-events: auto;
+    }
+    #bottom-toolbar svg {
+      width: 91%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+      filter: drop-shadow(0 -6px 18px rgba(0,0,0,0.13));
+      overflow: visible;
+    }
+    /* hit-area rects in the inline SVG */
+    .tb-hit { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+
+    /* ── White background surface (covers map behind top UI) ── */
+    #top-bg {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 140px;
+      background: #fff;
+      z-index: 285;
+      pointer-events: none;
+    }
+
+    /* ── 9-line progress arrow SVG ── */
+    #progress-track {
+      position: fixed;
+      top: 82px; left: 0; right: 0;
+      z-index: 290;
+      padding: 0 20px 8px;
+    }
+    #progress-arrow-svg { width: 100%; max-width: 260px; height: auto; display: block; margin: 0 auto; }
+    #progress-arrow-svg path { transition: fill 0.4s ease; }
+
+
+    /* ── Charms overlay (full-page toast) ── */
+    #charms-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 500;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 56px 24px 48px;
+      direction: rtl;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(100%);
+      transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.34,1.1,0.64,1);
+      overflow-y: auto;
+    }
+    #charms-overlay.visible {
+      opacity: 1;
+      pointer-events: all;
+      transform: translateY(0);
+    }
+    #charms-overlay-title {
+      font-size: 22px;
+      font-weight: 700;
+      color: #1a0f14;
+      margin-bottom: 36px;
+      text-align: center;
+    }
+    #charms-summary {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+    #charms-summary-headline {
+      font-size: 22px;
+      font-weight: 700;
+      color: #FF7BFF;
+      margin: 0 0 8px;
+    }
+    #charms-summary-sub {
+      font-size: 15px;
+      font-weight: 500;
+      color: #555;
+      margin: 0;
+    }
+    .hidden { display: none !important; }
+    #charms-finish-btn {
+      display: block;
+      background: #FF7BFF;
+      color: #000;
+      border: 2px solid transparent;
+      border-radius: 30px;
+      padding: 14px 40px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: 'NarkissYair', sans-serif;
+      margin-top: 32px;
+      transition: background 0.2s, transform 0.1s;
+    }
+    #charms-finish-btn:active { transform: scale(0.97); }
+    #charms-footer {
+      text-align: center;
+      font-size: 17px;
+      font-weight: 600;
+      line-height: 1.6;
+      color: #1a0f14;
+      margin: 24px 0 0;
+    }
+    #charms-overlay-close {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      background: none;
+      border: none;
+      font-size: 22px;
+      color: #aaa;
+      cursor: pointer;
+      padding: 4px;
+      line-height: 1;
+    }
+    #charms-overlay-close:hover { color: #555; }
+    .charms-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px 20px;
+      width: 100%;
+      max-width: 320px;
+    }
+    .charm-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .charm-circle {
+      width: 72px;
+      height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .charm-circle img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: grayscale(1);
+      transition: filter 0.4s ease;
+    }
+    @keyframes charm-filled-glow {
+      0%, 100% { filter: drop-shadow(0 0 4px rgba(255,123,255,0.55)); }
+      50%       { filter: drop-shadow(0 0 11px rgba(255,123,255,0.95)); }
+    }
+    .charm-circle.filled img { filter: none; animation: charm-filled-glow 2.8s ease-in-out infinite; }
+    .charm-number {
+      font-size: 14px;
+      font-weight: 700;
+      color: #888;
+      font-family: 'NarkissYair', sans-serif;
+    }
+    #charms-page, #photos-page {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+    }
+    #photos-page-title {
+      font-size: 22px;
+      font-weight: 700;
+      color: #1a0f14;
+      margin-bottom: 36px;
+      text-align: center;
+    }
+    #photos-page-footer {
+      text-align: center;
+      font-size: 17px;
+      font-weight: 600;
+      line-height: 1.6;
+      color: #1a0f14;
+      margin: 24px 0 0;
+    }
+    #photos-no-photos {
+      color: #aaa;
+      font-size: 15px;
+      margin: 16px 0;
+      text-align: center;
+    }
+    .photo-circle {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 2px solid #FF7BFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .photo-circle img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    #photos-btn {
+      display: block;
+      background: transparent;
+      color: #FF7BFF;
+      border: 2px solid #FF7BFF;
+      border-radius: 30px;
+      padding: 12px 32px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: 'NarkissYair', sans-serif;
+      margin-top: 20px;
+      transition: background 0.2s, color 0.2s, transform 0.1s;
+    }
+    #photos-btn:active { transform: scale(0.97); }
+    #photos-back-btn {
+      display: block;
+      background: transparent;
+      color: #888;
+      border: 2px solid #ddd;
+      border-radius: 30px;
+      padding: 12px 32px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: 'NarkissYair', sans-serif;
+      margin-top: 24px;
+      transition: border-color 0.2s, color 0.2s, transform 0.1s;
+    }
+    #photos-back-btn:active { transform: scale(0.97); }
+
+    /* ── Finish confirmation modal (Group 22) ── */
+    #finish-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 600;
+      background: rgba(0,0,0,0.45);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 24px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+    #finish-modal.visible {
+      opacity: 1;
+      pointer-events: all;
+    }
+    #finish-card {
+      background: #fff;
+      border-radius: 24px;
+      padding: 32px 28px 28px;
+      width: min(340px, 92vw);
+      text-align: center;
+      direction: rtl;
+    }
+    #finish-card h3 {
+      font-size: 20px;
+      font-weight: 700;
+      color: #1a0f14;
+      margin-bottom: 24px;
+      line-height: 1.4;
+    }
+    #finish-confirm-btn {
+      display: block;
+      width: 100%;
+      background: #FF7BFF;
+      color: #000;
+      border: 2px solid transparent;
+      border-radius: 30px;
+      padding: 14px 32px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: 'NarkissYair', sans-serif;
+      margin-bottom: 12px;
+      transition: background 0.2s, transform 0.1s;
+    }
+    #finish-confirm-btn:active { transform: scale(0.97); }
+    #finish-cancel-btn {
+      display: block;
+      width: 100%;
+      background: none;
+      border: 2px solid #e0e0e0;
+      border-radius: 30px;
+      padding: 12px;
+      font-size: 15px;
+      color: #888;
+      cursor: pointer;
+      font-family: 'NarkissYair', sans-serif;
+    }
+
+    /* ── User location dot ── */
+    #user-location-dot {
+      display: none !important;
+    }
+    .user-dot-inner {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #1a1a1a;
+      border: 2.5px solid #fff;
+      box-shadow: 0 1px 6px rgba(0,0,0,0.5);
+      position: relative;
+      z-index: 1;
+    }
+    .user-dot-pulse {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: rgba(26,26,26,0.13);
+      animation: locPulse 2.2s ease-out infinite;
+    }
+    @keyframes locPulse {
+      0%   { transform: translate(-50%,-50%) scale(0.4); opacity: 0.8; }
+      100% { transform: translate(-50%,-50%) scale(1.6); opacity: 0; }
+    }
+
+    /* ── Station glow for visited stations ── */
+    .station-glow {
+      position: fixed;
+      pointer-events: none;
+      z-index: 101;
+      border-radius: 50%;
+      background: radial-gradient(circle,
+        rgba(255,123,255,0.40) 0%,
+        rgba(255,123,255,0.54) 28%,
+        rgba(255,123,255,0.22) 55%,
+        transparent 75%);
+      filter: blur(9px);
+      transform: translate(-50%, -50%);
+      display: none;
+      animation: station-glow-pulse 2.4s ease-in-out infinite;
+    }
+    @keyframes station-glow-pulse {
+      0%, 100% { opacity: 0.70; }
+      50%       { opacity: 1.00; }
+    }
+
+    /* ── Location permission guide ── */
+    #location-guide {
+      position: fixed;
+      inset: 0;
+      z-index: 650;
+      background: rgba(0,0,0,0.45);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 24px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+    #location-guide.visible {
+      opacity: 1;
+      pointer-events: all;
+    }
+    #location-guide-card {
+      background: #fff;
+      border-radius: 24px;
+      padding: 28px 24px 24px;
+      width: min(340px, 92vw);
+      direction: rtl;
+    }
+    #location-guide-card h3 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #1a0f14;
+      margin-bottom: 12px;
+    }
+    #location-guide-card p {
+      font-size: 14px;
+      color: #555;
+      line-height: 1.6;
+      margin-bottom: 16px;
+    }
+    #location-guide-steps {
+      background: #f5f5f5;
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 13px;
+      color: #333;
+      line-height: 1.7;
+      margin-bottom: 20px;
+    }
+    #location-guide-close {
+      display: block;
+      width: 100%;
+      background: #FF7BFF;
+      color: #000;
+      border: none;
+      border-radius: 30px;
+      padding: 13px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: 'NarkissYair', sans-serif;
+    }
+
+    /* ── Smart toast notifications ── */
+    #smart-toast {
+      position: fixed;
+      top: 80px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-160%);
+      z-index: 500;
+      background: #fff;
+      border-radius: 20px;
+      padding: 16px 44px 16px 20px;
+      box-shadow: 0 6px 32px rgba(0,0,0,0.18), 0 0 0 1.5px rgba(255,123,255,0.25);
+      direction: rtl;
+      text-align: center;
+      min-width: 240px;
+      max-width: min(320px, calc(100vw - 40px));
+      transition: transform 0.45s cubic-bezier(0.34,1.1,0.64,1), opacity 0.3s ease;
+      opacity: 0;
+      pointer-events: none;
+    }
+    #smart-toast.visible {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+      pointer-events: all;
+    }
+    #smart-toast-logo {
+      font-size: 13px;
+      font-weight: 700;
+      color: #FF7BFF;
+      display: block;
+      margin-bottom: 5px;
+      letter-spacing: 0.02em;
+    }
+    #smart-toast-msg {
+      font-size: 15px;
+      font-weight: 600;
+      color: #1a0f14;
+      line-height: 1.45;
+      margin: 0;
+    }
+    #smart-toast-close {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      background: none;
+      border: none;
+      font-size: 18px;
+      color: #bbb;
+      cursor: pointer;
+      padding: 2px 4px;
+      line-height: 1;
+    }
+    #smart-toast-close:active { color: #888; }
+    #smart-toast-bar {
+      height: 3px;
+      background: #FF7BFF;
+      border-radius: 2px;
+      margin-top: 12px;
+      transform-origin: right;
+      animation: none;
+    }
+    @keyframes toast-drain {
+      from { transform: scaleX(1); }
+      to   { transform: scaleX(0); }
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <span>טוענת מפה…</span>
+</div>
+
+<!-- Onboarding — 3 slides, shown on every load -->
+<div id="onboarding" class="hidden">
+  <div id="onboard-header">
+    <button id="onboard-back-btn" aria-label="חזרה">&#8592;</button>
+    <span id="onboard-timer">3:00:00</span>
+  </div>
+  <div id="onboard-arrow-wrap"></div>
+  <div id="onboard-body">
+    <img id="onboard-logo" src="לוגו-חדש.svg" alt="">
+    <div>
+      <h2 id="onboard-title"></h2>
+      <p id="onboard-text"></p>
+      <p id="onboard-note" style="display:none;margin-top:18px;font-size:15px;color:#555;line-height:1.7;text-align:center;"></p>
+    </div>
+  </div>
+  <button id="onboard-btn"></button>
+  <!-- Install banner appears here in slide 3 only -->
+  <div id="install-banner">
+    <img src="icon-192.png" alt="מוז״א">
+    <div class="banner-text">
+      <strong>הוסיפי למסך הבית</strong>
+      <span>גישה מהירה כמו אפליקציה</span>
+    </div>
+    <button id="install-btn">הוספה</button>
+    <button id="install-dismiss">✕</button>
+  </div>
+</div>
+
+<div id="top-bg"></div>
+<div id="map-container"></div>
+
+<div id="building-card">
+  <button id="close-btn" aria-label="סגור">✕</button>
+  <h2 id="card-title"></h2>
+  <button id="visit-btn">Visit</button>
+</div>
+
+<div id="hint"></div>
+
+<!-- Top bar -->
+<div id="top-bar">
+  <svg id="app-logotype" viewBox="215 285 840 285" xmlns="http://www.w3.org/2000/svg">
+    <path fill="#FF7BFF" d="M755.25,332.18h-24.15v-45.08h-25.79v70.86h49.94c21.69,0,39.33,17.65,39.33,39.34s-17.65,39.33-39.33,39.33h-49.45v25.79h49.45c35.91,0,65.12-29.21,65.12-65.12s-29.21-65.12-65.12-65.12Z"/>
+    <path fill="#FF7BFF" d="M927.53,436.63c8.52-11.17,13.21-24.85,13.21-39.33,0-35.91-29.21-65.12-65.12-65.12h-49.45v25.79h49.45c21.69,0,39.33,17.65,39.33,39.33s-17.64,39.33-39.32,39.33h-49.47v25.79h125.47v-25.79h-24.11Z"/>
+    <path fill="#FF7BFF" d="M551,334.26h-24.15v-45.08h-25.79v70.87h49.94c21.69,0,39.33,17.65,39.33,39.33s-17.65,39.33-39.33,39.33h-49.45v25.79h49.45c35.91,0,65.12-29.21,65.12-65.12s-29.21-65.12-65.12-65.12Z"/>
+    <path fill="#FF7BFF" d="M425.5,334.26c-35.91,0-65.12,29.21-65.12,65.12v65.12h25.79v-65.12c0-21.69,17.65-39.33,39.33-39.33s39.33,17.65,39.33,39.33v65.12h25.79v-65.12c0-35.91-29.21-65.12-65.12-65.12Z"/>
+    <path fill="#FF7BFF" d="M324.15,405.68c0,21.69-17.65,39.33-39.33,39.33-20.02,0-37.15-15.53-39.13-35.41v-13.55h-.2v-55.5h-25.79v65.12c0,1.53.07,3.15.2,4.94v158.33h25.79v-111.21c11.14,8.43,24.75,13.07,39.13,13.07,35.91,0,65.12-29.21,65.12-65.12v-65.12h-25.79v65.12Z"/>
+    <rect fill="#FF7BFF" x="669.08" y="332.18" width="25.79" height="70.87"/>
+  </svg>
+  <div id="timer-display">3:00:00</div>
+</div>
+<div id="progress-track">
+  <!-- 9-line arrow: paths ordered seg-0 (leftmost) → seg-8 (arrowhead) -->
+  <svg id="progress-arrow-svg" viewBox="0 0 297 34" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path id="pseg-0" d="M27.2363 14.9509V19.0486H0.5V14.9509H27.2363Z"          fill="none" stroke="#FF7BFF"/>
+    <path id="pseg-1" d="M60.322 14.9509V19.0486H33.5857V14.9509H60.322Z"          fill="none" stroke="#FF7BFF"/>
+    <path id="pseg-2" d="M93.4033 14.9509V19.0486H66.667V14.9509H93.4033Z"         fill="none" stroke="#FF7BFF"/>
+    <path id="pseg-3" d="M126.489 14.9509V19.0486H99.7524V14.9509H126.489Z"        fill="none" stroke="#FF7BFF"/>
+    <path id="pseg-4" d="M159.574 14.9509V19.0486H132.838V14.9509H159.574Z"        fill="none" stroke="#FF7BFF"/>
+    <path id="pseg-5" d="M192.66 14.9509V19.0486H165.924V14.9509H192.66Z"          fill="none" stroke="#FF7BFF"/>
+    <path id="pseg-6" d="M225.741 14.9509V19.0486H199.005V14.9509H225.741Z"        fill="none" stroke="#FF7BFF"/>
+    <path id="pseg-7" d="M258.827 14.9509V19.0486H232.091V14.9509H258.827Z"        fill="none" stroke="#FF7BFF"/>
+    <path id="pseg-8" d="M296.296 16.9971L295.796 17.502H295.802L280.179 33.2891L277.318 30.3975L287.701 19.9004L288.544 19.0488H265.176V14.9512H288.544L287.701 14.0996L277.318 3.60156L280.179 0.709961L296.296 16.9971Z" fill="none" stroke="#FF7BFF"/>
+  </svg>
+</div>
+
+<div id="dot-popup">
+  <div id="popup-handle-wrap">
+    <div id="popup-handle"></div>
+  </div>
+  <button id="dot-popup-close" aria-label="סגור">✕</button>
+  <div id="popup-content">
+    <img id="dot-popup-image" alt="">
+    <div id="dot-popup-status"></div>
+    <div id="dot-checkin-row">
+      <button id="dot-checkin-btn">📍 הגעתי</button>
+      <button id="dot-camera-btn" aria-label="צלמו תמונה כהוכחת הגעה" title="צלמו תמונה כהוכחת הגעה"><span class="cam-icon"></span></button>
+    </div>
+    <input type="file" id="dot-camera-input" accept="image/*" capture="environment" style="display:none">
+    <button id="dot-charms-link">← לצ׳ארמים שלי</button>
+    <p id="dot-popup-text"></p>
+    <p id="dot-popup-artists"></p>
+    <h3 id="dot-popup-title"></h3>
+    <div id="dot-popup-more-hint">קראו עוד על הפרויקט <span class="hint-arrow">↑</span></div>
+  </div>
+</div>
+
+<!-- Charms overlay (Frame 3) -->
+<div id="charms-overlay">
+  <button id="charms-overlay-close" aria-label="סגור">✕</button>
+
+  <!-- ── עמוד צ'ארמים ── -->
+  <div id="charms-page">
+    <div id="charms-summary" class="hidden">
+      <p id="charms-summary-headline"></p>
+      <p id="charms-summary-sub">אלו הצ׳ארמים שאספת בסך הכל</p>
+    </div>
+    <h2 id="charms-overlay-title">הצ׳ארמים שלי</h2>
+    <div class="charms-grid" id="charms-grid"></div>
+    <button id="charms-finish-btn">סיימתי</button>
+    <p id="charms-footer" class="hidden">
+      תודה שלקחת חלק בפרויקט שלנו<br>
+      תגיע אלינו לדוכן על מנת לאסוף את הפרסים<br>
+      שמגיעים לך
+    </p>
+    <button id="photos-btn">התמונות שצילמתי</button>
+  </div>
+
+  <!-- ── עמוד תמונות ── -->
+  <div id="photos-page" class="hidden">
+    <h2 id="photos-page-title">התמונות שצילמתי</h2>
+    <div class="charms-grid" id="photos-grid"></div>
+    <p id="photos-no-photos" class="hidden">עוד לא צילמת תמונות</p>
+    <p id="photos-page-footer" class="hidden">
+      תודה שלקחת חלק בפרויקט שלנו<br>
+      תגיע אלינו לדוכן על מנת לאסוף את הפרסים<br>
+      שמגיעים לך
+    </p>
+    <button id="photos-back-btn">חזרה לצ׳ארמים שלי</button>
+  </div>
+</div>
+
+<!-- Smart toast notification -->
+<div id="smart-toast" role="alert" aria-live="polite">
+  <button id="smart-toast-close" aria-label="סגור">✕</button>
+  <span id="smart-toast-logo">בלי לחץ</span>
+  <p id="smart-toast-msg"></p>
+  <div id="smart-toast-bar"></div>
+</div>
+
+<!-- Finish confirmation modal (Group 22) -->
+<div id="finish-modal">
+  <div id="finish-card">
+    <h3>אתה בטוח שסיימת?</h3>
+    <button id="finish-confirm-btn">סיימתי!</button>
+    <button id="finish-cancel-btn">לא עוד לא</button>
+  </div>
+</div>
+
+<!-- User location dot -->
+<div id="user-location-dot">
+  <div class="user-dot-pulse"></div>
+  <div class="user-dot-inner"></div>
+</div>
+
+<!-- Location permission guide -->
+<div id="location-guide">
+  <div id="location-guide-card">
+    <h3>שירותי מיקום כבויים</h3>
+    <p>כדי לסמן הגעה לתחנה, יש לאפשר גישה למיקום לדפדפן</p>
+    <div id="location-guide-steps"></div>
+    <button id="location-guide-close">הבנתי</button>
+  </div>
+</div>
+
+<!-- iOS Install Guide -->
+<div id="ios-guide">
+  <div>
+    <div id="ios-guide-card">
+      <h3>הוספה למסך הבית</h3>
+      <div class="ios-step">
+        <div class="ios-step-num">1</div>
+        <div class="ios-step-text">לחצי על כפתור השיתוף בתחתית הדפדפן</div>
+        <div class="ios-step-icon">⎋</div>
+      </div>
+      <div class="ios-step">
+        <div class="ios-step-num">2</div>
+        <div class="ios-step-text">גללי למטה ובחרי <strong>"הוסף למסך הבית"</strong></div>
+        <div class="ios-step-icon">＋</div>
+      </div>
+      <div class="ios-step">
+        <div class="ios-step-num">3</div>
+        <div class="ios-step-text">לחצי <strong>"הוסף"</strong> בפינה הימנית עליונה</div>
+        <div class="ios-step-icon">✓</div>
+      </div>
+      <button id="ios-guide-close">הבנתי</button>
+    </div>
+    <div id="ios-arrow">↓</div>
+  </div>
+</div>
+
+<!-- Bottom toolbar — inline SVG (no img, so click events work natively) -->
+<div id="bottom-toolbar">
+  <svg viewBox="0 0 291 84" xmlns="http://www.w3.org/2000/svg" aria-label="סרגל כלים">
+    <defs>
+      <style>
+        .tb-wh { fill: #fff; }
+        .tb-pk { fill: #ff7bff; }
+        .tb-fr { fill-rule: evenodd; fill: #fff; }
+        .tb-tx {
+          font-family: 'NarkissYair', NarkissYair-Regular, 'Narkiss Yair', Arial, sans-serif;
+          font-size: 12px;
+          font-weight: 400;
+          fill: #1a0f14;
+          text-anchor: middle;
+        }
+        .tb-hit { fill: transparent; cursor: pointer; }
+      </style>
+    </defs>
+    <!-- background pill shape -->
+    <path class="tb-wh" d="M264,26c14.91,0,27,12.09,27,27v4c0,14.91-12.09,27-27,27H27C12.09,84,0,71.91,0,57v-4c0-14.91,12.09-27,27-27h86.14c1.51,18.07,15.65,32.22,32.86,32.22s31.35-14.16,32.86-32.22h85.14Z"/>
+    <!-- left icon (loop/G) -->
+    <path class="tb-pk" d="M52.5,36c-5.24,0-9.5,4.27-9.5,9.51h3.76c0-3.17,2.57-5.75,5.74-5.75s5.74,2.58,5.74,5.75v6.83c0,3.17-2.57,5.75-5.74,5.75s-5.74-2.58-5.74-5.75v-3.04h4.19v4.2h3.76v-7.97h-7.96v3.75h-3.76v3.46h.01c.21,5.06,4.38,9.12,9.49,9.12s9.28-4.05,9.49-9.12h.01v-7.62h-.01c-.21-5.06-4.38-9.12-9.49-9.12Z"/>
+    <!-- right icon (butterfly) -->
+    <path class="tb-pk" d="M233.99,38c-1.14,0-2.32,1-1.7,2.36.58-.04,1.16.12,1.59.45.15-.93.58-1.49,1.59-1.87-.31-.65-.89-.93-1.49-.94ZM240.32,38.9c-.7,0-1.41.33-1.69,1,.23.4.37.92.37,1.46.42-.43,1.74-.83,2.58-.58.11-.14.25-.28.45-.42-.04-.97-.86-1.46-1.71-1.47ZM236.52,39.55c-1.27.02-2.61,1.3-1.4,2.93.65-.01,1.33.08,2.2.27.52-.37.88-1,.86-1.44-.07-1.27-.85-1.78-1.67-1.77ZM243.75,40.64c-.46,0-.96.17-1.39.5.64.47.95,1.16,1.01,2.05.77-.35,1.51-.57,2.05-.73v-.06c-.01-1.18-.79-1.76-1.67-1.76ZM232.32,41.18c-.84,0-1.7.46-1.79,1.38.39.49,1.04,1.38,1.74,1.68.49-.57.91-1.4,1.75-1.59-.03-.98-.85-1.46-1.69-1.47ZM240.95,41.51c-.51-.01-1.07.17-1.52.56-.96.99.08,3.11,1.44,2.95.45-.58,1.04-1.04,1.65-1.4.04-.12.05-.24.05-.35-.01-1.15-.76-1.74-1.61-1.76ZM229.48,42.66c-.71.49,2.24,2.56,1.57,2.98,2.06,1.13,4.08.94,6.49,1.02,3.38.26,5.26-.31,8.03-1.38.53-1.18,1.29-1.7,1.29-1.7.01-.06.01-.12.01-.18.01-.21-.11-.45-.33-.41-.93.3-4.12.89-5.38,3.04-.29.4-.78.43-1.14.1-.88-.73-1.35-1.95-2.42-2.45-.77-.22-1.6-.36-2.39-.37-2.95-.12-1.7,4.19-5.27-.18-.14-.16-.25-.4-.46-.46ZM245.68,46.07c-.05,0-.11.02-.16.05-2.19,1.08-5.44,1.6-8,1.34-2.02-.08-4.16.11-6.05-.75-.29-.09-.53-.32-.81-.33-.39.01-.52.56-.18.75,1.82,1.04,4.05,1.13,6.11,1.1,3.02.26,6.62-.05,9.31-1.41.42-.21.16-.79-.21-.76ZM246.06,47.66c-4.59,2-11.45,2.02-15.65.37-3.04,4.67-1.59,4.57,2.2,6.52l-.02.08c-1.23-.12-2.46-.48-3.55-1.08-.1.15-.27.51-.11,1.1,1.08.01,2.14,1.12,2.32,2.23.75-1.06,2.45-1.74,3.58-.79.67.5,1.27,1.57,1.19,2.45.21.06,6.18.89,9.55.03,3.18-.88,2.19-.59,2.17-1.26-.03-.67.83-1.98.5-2.54-.28-.49,0-1.23-.38-1.67-3.51.45-6.82,3.01-10.47,1.72l.03-.08c3.8,1.02,6.91-2.18,10.52-2.45.36-1.59-.9-2.93-1.88-4.63ZM228.68,55.44c-.56,0-1.12.22-1.39.68-.66,1.11-.17,2.76,1.05,2.78.94.16,1.93-.29,2.11-1.29.21-.8-.48-1.8-1.12-2.06-.2-.07-.43-.11-.65-.11ZM233.54,56.45c-.72,0-1.48.6-1.76,1.15-.56,1.15.54,2.44,1.79,2.39.91-.02,1.7-.92,1.65-1.6-.03-.8-.62-1.69-1.38-1.9-.1-.03-.2-.04-.3-.04Z"/>
+    <!-- center circle + checkmark -->
+    <circle class="tb-pk" cx="145.5" cy="26.5" r="22.5"/>
+    <path class="tb-fr" d="M156.52,17.65c.31.41.48.98.48,1.56s-.17,1.15-.48,1.56l-12.37,16.54c-.16.22-.36.39-.57.51-.21.12-.44.18-.67.18s-.46-.06-.67-.18c-.21-.12-.41-.29-.57-.51l-6.15-8.22c-.16-.2-.28-.45-.37-.72-.09-.27-.13-.56-.13-.85,0-.29.04-.58.12-.85.08-.27.21-.52.36-.72.16-.21.34-.37.54-.48s.42-.17.64-.16c.22,0,.44.06.64.18.2.12.38.28.54.49l5.06,6.76,11.28-15.09c.15-.21.34-.37.54-.48.2-.11.42-.17.63-.17s.43.06.63.17.38.27.54.48Z"/>
+    <!-- text labels — outlines from NarkissYair-Regular, no font dependency -->
+    <path fill="#1a0f14" d="M132.104 74.238H132.662C132.746 74.238 132.805 74.203 132.829 74.119L133.577 71.731C133.601 71.648 133.613 71.565 133.613 71.482V70.710C133.613 70.401 133.435 70.234 133.126 70.234H131.462C131.379 70.234 131.344 70.270 131.344 70.353V70.947C131.344 71.042 131.379 71.078 131.462 71.078H132.817V71.553L132.009 74.119C131.985 74.203 132.021 74.238 132.104 74.238Z M135.050 76.46H136.441C136.524 76.46 136.571 76.412 136.583 76.341L136.702 75.913C136.714 75.830 136.726 75.747 136.714 75.664L136.607 74.690V71.078H138.948V76.341C138.948 76.424 138.995 76.46 139.078 76.46H139.625C139.696 76.46 139.744 76.424 139.744 76.341V70.710C139.744 70.401 139.565 70.234 139.256 70.234H135.157C135.086 70.234 135.039 70.270 135.039 70.353V70.947C135.039 71.042 135.086 71.078 135.157 71.078H136.108L135.799 71.601L135.811 74.963L136.072 75.605H135.050C134.967 75.605 134.932 75.652 134.932 75.735V76.341C134.932 76.412 134.967 76.46 135.050 76.46Z M144.603 70.104C143.771 70.104 143.201 70.710 142.880 71.874H142.821L142.369 70.353C142.346 70.282 142.298 70.234 142.215 70.234H141.585C141.502 70.234 141.478 70.282 141.502 70.353L142.357 72.812C142.096 73.917 141.870 75.319 141.775 76.341C141.763 76.412 141.799 76.46 141.882 76.46H142.441C142.524 76.46 142.559 76.412 142.571 76.341C142.714 75.058 142.904 73.799 143.177 72.694C143.450 71.553 143.819 70.876 144.472 70.876C145.007 70.876 145.316 71.232 145.316 72.052V74.369C145.316 75.391 145.007 75.771 144.377 75.771C144.270 75.771 144.045 75.747 143.795 75.652C143.712 75.616 143.676 75.640 143.676 75.723V76.210C143.676 76.294 143.712 76.353 143.771 76.389C143.926 76.46 144.128 76.519 144.437 76.519C145.435 76.519 146.112 75.961 146.112 74.369V72.040C146.112 70.733 145.577 70.104 144.603 70.104Z M148.262 74.238H148.821C148.904 74.238 148.963 74.203 148.987 74.119L149.736 71.731C149.759 71.648 149.771 71.565 149.771 71.482V70.710C149.771 70.401 149.593 70.234 149.284 70.234H147.621C147.538 70.234 147.502 70.270 147.502 70.353V70.947C147.502 71.042 147.538 71.078 147.621 71.078H148.975V71.553L148.167 74.119C148.144 74.203 148.179 74.238 148.262 74.238Z M151.815 74.238H152.373C152.456 74.238 152.516 74.203 152.540 74.119L153.288 71.731C153.312 71.648 153.324 71.565 153.324 71.482V70.710C153.324 70.401 153.146 70.234 152.837 70.234H151.173C151.090 70.234 151.054 70.270 151.054 70.353V70.947C151.054 71.042 151.090 71.078 151.173 71.078H152.528V71.553L151.720 74.119C151.696 74.203 151.732 74.238 151.815 74.238Z M157.078 76.531C158.468 76.531 159.312 75.248 159.312 73.597V72.420C159.312 70.995 158.718 70.234 157.268 70.234H155.213C155.130 70.234 155.082 70.270 155.082 70.353V74.167C155.082 75.807 155.759 76.531 157.078 76.531ZM157.078 75.711C156.247 75.711 155.878 75.296 155.878 74.167V71.078H157.256C158.207 71.078 158.504 71.541 158.504 72.420V73.597C158.504 74.904 157.981 75.711 157.078 75.711Z"/>
+    <path fill="#1a0f14" d="M31.785 74.214H32.344C32.427 74.214 32.474 74.167 32.474 74.096V73.418C32.474 72.919 32.474 72.872 32.926 72.504L33.223 72.266C33.722 71.838 33.936 71.482 33.936 70.816C33.936 69.688 33.211 68.963 32.058 68.963C31.001 68.963 30.276 69.593 30.193 70.638C30.181 70.721 30.229 70.757 30.312 70.757H30.894C30.965 70.757 31.013 70.721 31.013 70.638C31.049 69.997 31.441 69.605 32.047 69.605C32.724 69.605 33.116 70.080 33.116 70.793C33.116 71.268 32.961 71.517 32.569 71.826L32.296 72.052C31.773 72.456 31.654 72.682 31.654 73.240V74.096C31.654 74.167 31.702 74.214 31.785 74.214ZM32.106 76.603C32.510 76.603 32.854 76.282 32.854 75.866C32.854 75.450 32.510 75.106 32.106 75.106C31.702 75.106 31.357 75.450 31.357 75.866C31.357 76.282 31.690 76.603 32.106 76.603Z M35.932 76.46H39.686C39.757 76.46 39.805 76.424 39.805 76.341V71.696C39.805 70.793 39.282 70.234 38.403 70.234H35.932C35.860 70.234 35.813 70.270 35.813 70.353V76.341C35.813 76.424 35.860 76.46 35.932 76.46ZM36.609 75.605V71.078H38.249C38.748 71.078 38.997 71.422 38.997 71.886V75.605Z M42.074 74.238H42.633C42.716 74.238 42.775 74.203 42.799 74.119L43.548 71.731C43.571 71.648 43.583 71.565 43.583 71.482V70.710C43.583 70.401 43.405 70.234 43.096 70.234H41.433C41.350 70.234 41.314 70.270 41.314 70.353V70.947C41.314 71.042 41.350 71.078 41.433 71.078H42.787V71.553L41.979 74.119C41.955 74.203 41.991 74.238 42.074 74.238Z M47.742 76.591C49.464 76.591 50.344 75.117 50.344 73.371V70.353C50.344 70.282 50.308 70.234 50.225 70.234H49.690C49.607 70.234 49.559 70.282 49.559 70.353V73.371C49.559 74.773 48.942 75.759 47.742 75.771C46.803 75.759 46.173 75.284 46.173 74.274V70.353C46.173 70.270 46.126 70.234 46.054 70.234H45.496C45.425 70.234 45.377 70.270 45.377 70.353V74.167C45.377 75.735 46.292 76.591 47.742 76.591ZM46.946 74.476C47.872 74.298 48.336 73.466 48.336 72.195V70.353C48.336 70.282 48.300 70.234 48.205 70.234H47.670C47.587 70.234 47.540 70.282 47.540 70.353V72.195C47.540 73.110 47.409 73.561 46.922 73.799C46.850 73.846 46.815 73.906 46.815 73.989V74.369C46.815 74.452 46.862 74.500 46.946 74.476Z M53.076 76.46H53.635C53.718 76.46 53.753 76.412 53.753 76.341V70.353C53.753 70.282 53.718 70.234 53.635 70.234H51.959C51.876 70.234 51.841 70.282 51.841 70.353V70.947C51.841 71.030 51.876 71.078 51.959 71.078H52.957V76.341C52.957 76.412 52.993 76.46 53.076 76.46Z M55.785 77.102 57.924 76.448C58.886 76.163 59.670 75.628 59.670 74.012V70.353C59.670 70.282 59.635 70.234 59.551 70.234H59.005C58.922 70.234 58.886 70.282 58.886 70.353V74.012C58.886 75.248 58.447 75.498 57.698 75.700L57.627 75.723C57.579 75.106 57.413 74.274 57.258 73.561L56.510 70.353C56.498 70.282 56.450 70.234 56.367 70.234H55.773C55.690 70.234 55.666 70.282 55.678 70.353L56.534 73.989C56.629 74.381 56.866 75.331 56.926 75.925L55.797 76.258C55.714 76.282 55.678 76.341 55.678 76.412L55.666 77.007C55.666 77.090 55.702 77.113 55.785 77.102Z M67.928 76.46H68.486C68.557 76.46 68.605 76.424 68.605 76.341V70.710C68.605 70.401 68.439 70.234 68.130 70.234H64.803C64.732 70.234 64.684 70.270 64.684 70.353V70.947C64.684 71.042 64.732 71.078 64.803 71.078H67.797V76.341C67.797 76.424 67.845 76.46 67.928 76.46ZM64.827 76.46H65.385C65.468 76.46 65.504 76.424 65.504 76.341V72.634C65.504 72.539 65.468 72.504 65.385 72.504H64.827C64.744 72.504 64.708 72.539 64.708 72.634V76.341C64.708 76.424 64.744 76.46 64.827 76.46Z M73.393 70.104C72.561 70.104 71.991 70.710 71.670 71.874H71.611L71.159 70.353C71.136 70.282 71.088 70.234 71.005 70.234H70.375C70.292 70.234 70.268 70.282 70.292 70.353L71.148 72.812C70.886 73.917 70.660 75.319 70.565 76.341C70.553 76.412 70.589 76.46 70.672 76.46H71.231C71.314 76.46 71.350 76.412 71.361 76.341C71.504 75.058 71.694 73.799 71.967 72.694C72.241 71.553 72.609 70.876 73.262 70.876C73.797 70.876 74.106 71.232 74.106 72.052V74.369C74.106 75.391 73.797 75.771 73.167 75.771C73.060 75.771 72.835 75.747 72.585 75.652C72.502 75.616 72.466 75.640 72.466 75.723V76.210C72.466 76.294 72.502 76.353 72.561 76.389C72.716 76.46 72.918 76.519 73.227 76.519C74.225 76.519 74.902 75.961 74.902 74.369V72.040C74.902 70.733 74.367 70.104 73.393 70.104Z"/>
+    <path fill="#1a0f14" d="M220.747 76.46H224.501C224.572 76.46 224.620 76.424 224.620 76.341V71.696C224.620 70.793 224.097 70.234 223.218 70.234H220.747C220.675 70.234 220.628 70.270 220.628 70.353V76.341C220.628 76.424 220.675 76.46 220.747 76.46ZM221.424 75.605V71.078H223.063C223.562 71.078 223.812 71.422 223.812 71.886V75.605Z M226.889 74.238H227.448C227.531 74.238 227.590 74.203 227.614 74.119L228.362 71.731C228.386 71.648 228.398 71.565 228.398 71.482V70.710C228.398 70.401 228.220 70.234 227.911 70.234H226.248C226.164 70.234 226.129 70.270 226.129 70.353V70.947C226.129 71.042 226.164 71.078 226.248 71.078H227.602V71.553L226.794 74.119C226.770 74.203 226.806 74.238 226.889 74.238Z M232.901 70.104C232.069 70.104 231.499 70.710 231.178 71.874H231.119L230.667 70.353C230.644 70.282 230.596 70.234 230.513 70.234H229.883C229.8 70.234 229.776 70.282 229.8 70.353L230.655 72.812C230.394 73.917 230.168 75.319 230.073 76.341C230.061 76.412 230.097 76.46 230.180 76.46H230.739C230.822 76.46 230.857 76.412 230.869 76.341C231.012 75.058 231.202 73.799 231.475 72.694C231.749 71.553 232.117 70.876 232.770 70.876C233.305 70.876 233.614 71.232 233.614 72.052V74.369C233.614 75.391 233.305 75.771 232.675 75.771C232.568 75.771 232.343 75.747 232.093 75.652C232.010 75.616 231.974 75.640 231.974 75.723V76.210C231.974 76.294 232.010 76.353 232.069 76.389C232.224 76.46 232.426 76.519 232.735 76.519C233.733 76.519 234.410 75.961 234.410 74.369V72.040C234.410 70.733 233.875 70.104 232.901 70.104Z M238.782 76.46H239.341C239.412 76.46 239.459 76.424 239.459 76.341V71.957C239.459 70.816 238.889 70.234 237.844 70.234H235.954C235.871 70.234 235.824 70.270 235.824 70.353V70.947C235.824 71.042 235.871 71.078 235.954 71.078H237.772C238.366 71.078 238.651 71.399 238.651 72.064V76.341C238.651 76.424 238.699 76.46 238.782 76.46Z M241.562 76.46H242.121C242.204 76.46 242.240 76.412 242.240 76.341V74.797C242.240 74.048 242.323 73.573 242.679 72.991L242.917 72.563C243.760 73.787 244.426 75.034 244.937 76.353C244.960 76.412 245.020 76.46 245.103 76.46H245.697C245.780 76.46 245.804 76.412 245.768 76.353C245.459 75.521 245.055 74.702 244.568 73.846L244.794 73.573C245.341 72.872 245.519 71.993 245.519 71.137V70.353C245.519 70.270 245.471 70.234 245.400 70.234H244.842C244.758 70.234 244.711 70.270 244.711 70.353V71.137C244.711 72.005 244.604 72.575 244.283 73.050L244.200 73.216C243.618 72.278 242.952 71.315 242.204 70.329C242.156 70.270 242.085 70.234 242.002 70.234H241.230C241.158 70.234 241.135 70.270 241.194 70.329C241.669 70.888 242.121 71.446 242.537 72.016L242.168 72.480C241.634 73.181 241.432 73.965 241.432 74.797V76.341C241.432 76.412 241.479 76.46 241.562 76.46Z M246.992 72.052H247.455C247.539 72.052 247.586 72.016 247.622 71.945L248.810 69.189C248.846 69.117 248.822 69.082 248.739 69.082H247.717C247.634 69.082 247.586 69.117 247.562 69.201L246.897 71.933C246.885 72.016 246.909 72.052 246.992 72.052Z M250.081 76.46H253.574C253.646 76.46 253.693 76.424 253.693 76.341V75.937C253.693 75.854 253.669 75.783 253.610 75.723C253.206 75.236 252.873 74.832 252.446 74.072L252.327 73.858L252.754 73.609C253.396 73.169 253.788 72.480 253.788 71.434V70.353C253.788 70.282 253.752 70.234 253.657 70.234H253.087C252.992 70.234 252.956 70.282 252.956 70.353V71.470C252.956 72.254 252.766 72.812 252.267 73.121L252.042 73.288L250.568 70.341C250.521 70.270 250.461 70.234 250.378 70.234H249.701C249.618 70.234 249.594 70.270 249.630 70.341L251.590 74.012C251.982 74.749 252.339 75.248 252.695 75.557L252.683 75.605H250.081C249.998 75.605 249.950 75.652 249.950 75.735V76.341C249.950 76.424 249.998 76.46 250.081 76.46Z"/>
+    <!-- invisible hit areas — 3 equal zones -->
+    <rect id="toolbar-btn-info"   class="tb-hit" x="0"   y="0" width="97"  height="84" role="button" aria-label="מה עושים?"/>
+    <rect id="toolbar-btn-finish" class="tb-hit" x="97"  y="0" width="97"  height="84" role="button" aria-label="סיימתי"/>
+    <rect id="toolbar-btn-charms" class="tb-hit" x="194" y="0" width="97"  height="84" role="button" aria-label="צ׳ארמים"/>
+  </svg>
+</div>
+
+<script>
+  document.getElementById('hint').textContent =
+    ('ontouchstart' in window)
+      ? 'גרירה לנווט · פינצ׳ לזום · לחיצה על מבנה לפרטים'
+      : 'שתי אצבעות לנווט · פינצ׳ לזום · לחיצה על מבנה לפרטים';
+</script>
+
+
+<script src="https://cdn.jsdelivr.net/npm/@panzoom/panzoom@4.5.1/dist/panzoom.min.js"></script>
+<script>
+  // ── Building metadata ──────────────────────────────────────────
+  const BUILDINGS = {
+    'beit_habad': { name: 'בית הבד',        url: '#' },
+    'walls':      { name: 'נקודת מבט',     url: '#' },
+    'nehoshtan':  { name: 'קמע מגן',        url: '#' },
+    'psifas':     { name: 'פסיפס עכשווי',  url: '#' }
+  };
+
+  // ── State ──────────────────────────────────────────────────────
+  let activeGroup = null;
+  // GPS state — declared here so both loadMap() and the check-in handler can access them
+  let _lastGpsLat = null, _lastGpsLng = null, _lastGpsAcc = null;
+
+  // ── DOM refs ───────────────────────────────────────────────────
+  const card      = document.getElementById('building-card');
+  const cardTitle = document.getElementById('card-title');
+  const closeBtn  = document.getElementById('close-btn');
+  const visitBtn  = document.getElementById('visit-btn');
+  const loading   = document.getElementById('loading');
+  const hint      = document.getElementById('hint');
+
+  // קואורדינטות SVG של כל נקודה — מ-mapnew.svg, ממוינות לפי מספר
+  const DOT_SVG_COORDS = [
+    { cx: 1983.8,  cy: 1401    }, // 0 = נקודה 1
+    { cx: 990.8,   cy: 1452.3  }, // 1 = נקודה 2
+    { cx: 1715.7,  cy: 1474.6  }, // 2 = נקודה 3
+    { cx: 1307.4,  cy: 1461.3  }, // 3 = נקודה 4
+    { cx: 1452.1,  cy: 1461.4  }, // 4 = נקודה 5
+    { cx: 1878.1,  cy: 1575.2  }, // 5 = נקודה 6
+    { cx: 1979.4,  cy: 1232.8  }, // 6 = נקודה 7
+    { cx: 898.5,   cy: 1374.3  }, // 7 = נקודה 8
+    { cx: 2029,    cy: 1212.2  }, // 8 = נקודה 9
+    { cx: 1835.4,  cy: 1253.7  }, // 9 = נקודה 10
+  ];
+  const VBW = 3992.4, VBH = 2354.1;
+
+  // ── Load & init ────────────────────────────────────────────────
+  function loadMap() {
+    const container = document.getElementById('map-container');
+    const isTouch   = window.matchMedia('(hover: none)').matches;
+
+    // container > tiltWrap > pzEl (VBW×VBH px) > img + dots img + buttons
+    const tiltWrap = document.createElement('div');
+    tiltWrap.id = 'tilt-wrap';
+    container.appendChild(tiltWrap);
+
+    const pzEl = document.createElement('div');
+    pzEl.id = 'pz-el';
+    tiltWrap.appendChild(pzEl);
+
+    // Load map SVG with embedded NarkissYair font so text renders correctly on iOS
+    loadMapWithFonts(pzEl);
+
+    // שכבה fixed נפרדת לכפתורי הנקודות — לא מושפעת מ-panzoom zoom
+    const dotBtnLayer = document.createElement('div');
+    dotBtnLayer.style.cssText = 'position:fixed;inset:0;z-index:10;pointer-events:none;';
+    document.body.appendChild(dotBtnLayer);
+
+    const dotBtnMap = []; // { btn, dotIndex }
+    CHECKPOINTS.forEach(cp => {
+      if (cp.id === 6) return; // studio — handled by studioBtn
+      if (cp.dotIndex < 0 || cp.dotIndex >= DOT_SVG_COORDS.length) return;
+      if (cp.lat === null) return;
+      const btn = document.createElement('button');
+      btn.className = 'dot-tap-btn';
+      btn.style.pointerEvents = 'all';
+      btn.dataset.cpId = String(cp.id);
+      btn.addEventListener('pointerdown', e => {
+        btn._downX = e.clientX; btn._downY = e.clientY;
+      }, { passive: true });
+      btn.addEventListener('click', e => {
+        const dx = e.clientX - (btn._downX ?? e.clientX);
+        const dy = e.clientY - (btn._downY ?? e.clientY);
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) return;
+        e.stopPropagation();
+        const id = parseInt(e.currentTarget.dataset.cpId, 10);
+        const target = CHECKPOINTS.find(c => c.id === id);
+        if (target) openDotPopup(target);
+      });
+      dotBtnLayer.appendChild(btn);
+      dotBtnMap.push({ btn, dotIndex: cp.dotIndex });
+    });
+
+    // ── Edge indicators ─────────────────────────────────────────
+    const PAD = 30;
+    const TOP_PAD = 148; // just below the white top surface
+
+    // marker בלתי נראה בתוך pzEl — נותן מיקום מסך מדויק דרך getBoundingClientRect
+    const dotMarkers = DOT_SVG_COORDS.map(({ cx, cy }) => {
+      const m = document.createElement('div');
+      m.style.cssText = 'position:absolute;width:1px;height:1px;pointer-events:none;opacity:0;z-index:-1';
+      m.dataset.cx = cx;
+      m.dataset.cy = cy;
+      pzEl.appendChild(m);
+      return m;
+    });
+
+    // מקם markers בעת עדכון letterbox
+    function positionMarkers() {
+      const cW     = window.innerWidth;
+      const cH     = window.innerHeight;
+      const mapSc  = Math.min(cW / VBW, cH / VBH);
+      const offX   = (cW - VBW * mapSc) / 2;
+      const offY   = (cH - VBH * mapSc) / 2;
+      dotMarkers.forEach(m => {
+        m.style.left = (offX + parseFloat(m.dataset.cx) * mapSc) + 'px';
+        m.style.top  = (offY + parseFloat(m.dataset.cy) * mapSc) + 'px';
+      });
+    }
+
+    // Labels skip station 6 (index 5): 1-5, then 6-9
+    const EDGE_LABELS = ['1','2','3','4','5','','6','7','8','9'];
+
+    // indicator elements
+    const edgeEls = DOT_SVG_COORDS.map((_, i) => {
+      const el = document.createElement('div');
+      el.className = 'edge-indicator';
+      el.textContent = EDGE_LABELS[i];
+      document.body.appendChild(el);
+      return el;
+    });
+
+    function clampToEdge(sx, sy) {
+      const W = window.innerWidth, H = window.innerHeight;
+      if (sx >= PAD && sx <= W - PAD && sy >= TOP_PAD && sy <= H - PAD) return null;
+      const cx = W / 2, cy = H / 2;
+      const dx = sx - cx, dy = sy - cy;
+      if (!dx && !dy) return { x: cx, y: TOP_PAD + 14 };
+      const t = Math.min(
+        dx > 0 ? (W - PAD - cx) / dx : dx < 0 ? (PAD - cx) / dx : Infinity,
+        dy > 0 ? (H - PAD - cy) / dy : dy < 0 ? (TOP_PAD - cy) / dy : Infinity
+      );
+      return { x: Math.round(cx + dx * t), y: Math.round(cy + dy * t) };
+    }
+
+    function updateEdgeIndicators() {
+      dotMarkers.forEach((m, i) => {
+        const r    = m.getBoundingClientRect();
+        const edge = clampToEdge(r.left, r.top);
+        const el   = edgeEls[i];
+        if (edge && EDGE_LABELS[i]) {
+          el.style.left = edge.x + 'px';
+          el.style.top  = edge.y + 'px';
+          el.classList.add('visible');
+        } else {
+          el.classList.remove('visible');
+        }
+      });
+    }
+
+    // מיקום כפתורי נקודה — מבוסס על dotMarkers (לאחר שנוצרו למעלה)
+    function updateDotBtns() {
+      dotBtnMap.forEach(({ btn, dotIndex }) => {
+        const m = dotMarkers[dotIndex];
+        const r = m.getBoundingClientRect();
+        btn.style.left = r.left + 'px';
+        btn.style.top  = r.top  + 'px';
+      });
+    }
+
+    positionMarkers();
+    window.addEventListener('resize', () => { positionMarkers(); updateEdgeIndicators(); updateDotBtns(); });
+    setTimeout(() => { updateEdgeIndicators(); updateDotBtns(); }, 300);
+
+    // ── Gray info dots (11–15) ──────────────────────────────────
+    const GRAY_DOTS = [
+      { id: 15, cx: 944.71,  cy: 1284.22, name: 'תערוכת בוגרי הפקולטה לעיצוב בשנקר' },
+    ];
+
+    const grayMarkers = GRAY_DOTS.map(gd => {
+      const m = document.createElement('div');
+      m.style.cssText = 'position:absolute;width:1px;height:1px;pointer-events:none;opacity:0;z-index:-1';
+      m.dataset.cx = gd.cx;
+      m.dataset.cy = gd.cy;
+      pzEl.appendChild(m);
+      return { m, gd };
+    });
+
+    function positionGrayMarkers() {
+      const cW = window.innerWidth, cH = window.innerHeight;
+      const mapSc = Math.min(cW / VBW, cH / VBH);
+      const offX  = (cW - VBW * mapSc) / 2;
+      const offY  = (cH - VBH * mapSc) / 2;
+      grayMarkers.forEach(({ m }) => {
+        m.style.left = (offX + parseFloat(m.dataset.cx) * mapSc) + 'px';
+        m.style.top  = (offY + parseFloat(m.dataset.cy) * mapSc) + 'px';
+      });
+    }
+
+    const grayBtns = grayMarkers.map(({ m, gd }) => {
+      const btn = document.createElement('button');
+      btn.className = 'dot-tap-btn';
+      btn.style.pointerEvents = 'all';
+      btn.addEventListener('pointerdown', e => {
+        btn._downX = e.clientX; btn._downY = e.clientY;
+      }, { passive: true });
+      btn.addEventListener('click', e => {
+        const dx = e.clientX - (btn._downX ?? e.clientX);
+        const dy = e.clientY - (btn._downY ?? e.clientY);
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) return;
+        e.stopPropagation();
+        openInfoToast(gd);
+      });
+      dotBtnLayer.appendChild(btn);
+      return { btn, m };
+    });
+
+    function updateGrayBtns() {
+      grayBtns.forEach(({ btn, m }) => {
+        const r = m.getBoundingClientRect();
+        btn.style.left = r.left + 'px';
+        btn.style.top  = r.top  + 'px';
+      });
+    }
+
+    positionGrayMarkers();
+    updateGrayBtns();
+    window.addEventListener('resize', () => { positionGrayMarkers(); updateGrayBtns(); });
+    setTimeout(() => updateGrayBtns(), 300);
+
+    // ── Studio "10" dot — בלי לחץ — עוקב אחרי המעגל "10" שב-SVG עצמו
+    const STUDIO_DOT = { cx: 1878.1, cy: 1575.2 };
+
+    const studioMarker = document.createElement('div');
+    studioMarker.style.cssText = 'position:absolute;width:1px;height:1px;pointer-events:none;opacity:0;z-index:-1';
+    studioMarker.dataset.cx = STUDIO_DOT.cx;
+    studioMarker.dataset.cy = STUDIO_DOT.cy;
+    pzEl.appendChild(studioMarker);
+
+    function positionStudioMarker() {
+      const cW = window.innerWidth, cH = window.innerHeight;
+      const mapSc = Math.min(cW / VBW, cH / VBH);
+      const offX  = (cW - VBW * mapSc) / 2;
+      const offY  = (cH - VBH * mapSc) / 2;
+      studioMarker.style.left = (offX + STUDIO_DOT.cx * mapSc) + 'px';
+      studioMarker.style.top  = (offY + STUDIO_DOT.cy * mapSc) + 'px';
+    }
+
+    const studioBtn = document.createElement('button');
+    studioBtn.className = 'dot-tap-btn';
+    studioBtn.style.pointerEvents = 'all';
+    studioBtn.addEventListener('pointerdown', e => {
+      studioBtn._downX = e.clientX; studioBtn._downY = e.clientY;
+    }, { passive: true });
+    studioBtn.addEventListener('click', e => {
+      const dx = e.clientX - (studioBtn._downX ?? e.clientX);
+      const dy = e.clientY - (studioBtn._downY ?? e.clientY);
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) return;
+      e.stopPropagation();
+      openStudioPopup();
+    });
+    dotBtnLayer.appendChild(studioBtn);
+
+    function updateStudioBtn() {
+      const r = studioMarker.getBoundingClientRect();
+      studioBtn.style.left = r.left + 'px';
+      studioBtn.style.top  = r.top  + 'px';
+    }
+
+    positionStudioMarker();
+    updateStudioBtn();
+    window.addEventListener('resize', () => { positionStudioMarker(); updateStudioBtn(); });
+    setTimeout(() => updateStudioBtn(), 300);
+
+    // Panzoom על pzEl
+    const pz = Panzoom(pzEl, {
+      maxScale:    isTouch ? 20 : 10,
+      minScale:    isTouch ? 5  : 2,
+      step:        isTouch ? 0.5 : 0.3,
+      cursor:      'grab',
+      touchAction: 'none'
+    });
+
+    const initScale = isTouch ? 9 : 5;
+    pz.zoom(initScale, { animate: false });
+    pz.pan(
+      -container.clientWidth  * (initScale - 1) / 2,
+      -container.clientHeight * (initScale - 1) / 2,
+      { animate: false }
+    );
+
+    // ── Consolidated RAF-throttled panzoom update ──────────────────
+    // Batches all position-update functions into one animation frame per gesture tick,
+    // preventing layout thrashing (repeated getBoundingClientRect) that froze the UI.
+    let _pzRafId = 0;
+    function _onPanzoomChange() {
+      cancelAnimationFrame(_pzRafId);
+      _pzRafId = requestAnimationFrame(() => {
+        updateEdgeIndicators();
+        updateDotBtns();
+        updateGrayBtns();
+        updateStudioBtn();
+        updateOverlays();
+        updateVideoPlayback();
+        updateGlows();
+      });
+    }
+    pzEl.addEventListener('panzoompan',  _onPanzoomChange);
+    pzEl.addEventListener('panzoomzoom', _onPanzoomChange);
+    pzEl.addEventListener('panzoomend',  _onPanzoomChange);
+
+    // גלגלת — ctrlKey=true על iOS בpinch וגם בDesktop; שאר wheel events = pan
+    const wheelTarget = tiltWrap;
+    wheelTarget.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (e.ctrlKey) {
+        pz.zoomWithWheel(e);
+      } else {
+        const { x, y } = pz.getPan();
+        pz.pan(x - e.deltaX, y - e.deltaY, { animate: false });
+      }
+    }, { passive: false });
+
+    // לחיצה על רקע — סגור popup
+    tiltWrap.addEventListener('click', closeDotPopup);
+
+    // ── Video overlays ─────────────────────────────────────────────
+    // Each entry: SVG coordinate of the dot + video file + display size (px)
+    // OVERLAYS — svgSize is in SVG units so it scales with the map
+    const OVERLAYS = [
+      { svgX: 1983.8,  svgY: 1401,    src: 'dome.webm',     svgSize: 110, blend: false,    dotId: 1,  xOffset: 0,   yOffset: -30 }, // dot 1
+      { svgX:  990.8,  svgY: 1452.3,  src: 'circle2.webm',  svgSize: 85,  blend: false, dotId: 2,  xOffset: 0,   yOffset: -25 }, // dot 2
+      { svgX: 1715.7,  svgY: 1474.6,  src: 'dot2dot.webm',  svgSize: 135, blend: false, dotId: 3,  xOffset: 0,   yOffset: -30 }, // dot 3
+      { svgX: 1307.4,  svgY: 1461.3,  src: 'pixel.webm',    svgSize: 135, blend: false, dotId: 4,  xOffset: 0,   yOffset: -30 }, // dot 4
+      { svgX: 1452.1,  svgY: 1461.4,  src: 'star2.webm',    svgSize: 115, blend: false, dotId: 5,  xOffset: 0,   yOffset: -30 }, // dot 5
+      { svgX: 1878.1,  svgY: 1575.2,  src: 'logo.webm',     svgSize: 110, blend: false, dotId: 6,  xOffset: 0,   yOffset: -30 }, // dot 6
+      { svgX: 1979.4,  svgY: 1232.8,  src: 'NoName.webm',   svgSize: 135, blend: false, dotId: 7,  xOffset: 0,   yOffset: -30 }, // dot 7
+      { svgX:  898.5,  svgY: 1374.3,  src: 'Kamea.webm',    svgSize: 110, blend: false, dotId: 8,  xOffset: 0,   yOffset: -30 }, // dot 8
+      { svgX: 2029,    svgY: 1212.2,  src: 'vestige.webm',  svgSize: 135, blend: false, dotId: 9,  xOffset: 90,  yOffset: 80  }, // dot 9
+      { svgX: 1835.4,  svgY: 1253.7,  src: 'Hanigrar.webm', svgSize: 85,  blend: false, dotId: 10, xOffset: 0,   yOffset: -30 }, // dot 10
+    ];
+
+    // Build video elements directly in body so mix-blend-mode sees the real backdrop
+    const overlayEls = OVERLAYS.map(o => {
+      const wrap = document.createElement('div');
+      wrap.className = 'map-overlay';
+      wrap.style.pointerEvents = 'all';
+      wrap.style.cursor = 'pointer';
+      wrap.addEventListener('pointerdown', e => { wrap._downX = e.clientX; wrap._downY = e.clientY; });
+      wrap.addEventListener('click', e => {
+        const dx = e.clientX - (wrap._downX ?? e.clientX);
+        const dy = e.clientY - (wrap._downY ?? e.clientY);
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) return;
+        e.stopPropagation();
+        if (o.dotId === 6) { openStudioPopup(); return; }
+        const cp = CHECKPOINTS.find(c => c.id === o.dotId);
+        if (cp) openDotPopup(cp);
+        else openStudioPopup();
+      });
+
+      const vid = document.createElement('video');
+      vid.setAttribute('loop', '');
+      vid.setAttribute('muted', '');
+      vid.setAttribute('playsinline', '');
+      vid.setAttribute('preload', 'auto');
+      vid.muted = true;
+
+      // Safari → HEVC ראשון (alpha תקין); Chrome/Firefox → WebM ראשון (Chrome לא מרנדר HEVC alpha)
+      const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+      if (o.src.endsWith('.mov')) {
+        const srcMov = document.createElement('source');
+        srcMov.src  = o.src;
+        srcMov.type = 'video/mp4; codecs=hvc1';
+        vid.appendChild(srcMov);
+      } else {
+        const srcSafari = document.createElement('source');
+        srcSafari.src  = o.src.replace(/\.[^.]+$/, '_safari.mov');
+        srcSafari.type = 'video/mp4; codecs=hvc1';
+        const srcWebm = document.createElement('source');
+        srcWebm.src  = o.src.replace(/\.[^.]+$/, '.webm');
+        srcWebm.type = 'video/webm';
+        if (isSafari) { vid.appendChild(srcSafari); vid.appendChild(srcWebm); }
+        else          { vid.appendChild(srcWebm);   vid.appendChild(srcSafari); }
+      }
+
+      if (o.blend) wrap.style.mixBlendMode = typeof o.blend === 'string' ? o.blend : 'multiply';
+      wrap.appendChild(vid);
+      document.body.appendChild(wrap);
+      return { el: wrap, svgX: o.svgX, svgY: o.svgY, svgSize: o.svgSize, dotId: o.dotId, xOffset: o.xOffset || 0, yOffset: o.yOffset || 0 };
+    });
+
+
+    // מיפוי dotId → overlay item לצורך מיקום הזוהר
+    const overlayByDotId = {};
+    overlayEls.forEach(item => { overlayByDotId[item.dotId] = item; });
+
+    // marker בלתי נראה לכל overlay — getBoundingClientRect נותן מיקום מסך מדויק
+    const overlayMarkers = OVERLAYS.map(o => {
+      const m = document.createElement('div');
+      m.style.cssText = 'position:absolute;width:1px;height:1px;pointer-events:none;opacity:0';
+      m.dataset.cx = o.svgX;
+      m.dataset.cy = o.svgY;
+      pzEl.appendChild(m);
+      return m;
+    });
+
+    function positionOverlayMarkers() {
+      const cW    = window.innerWidth;
+      const cH    = window.innerHeight;
+      const mapSc = Math.min(cW / VBW, cH / VBH);
+      const offX  = (cW - VBW * mapSc) / 2;
+      const offY  = (cH - VBH * mapSc) / 2;
+      overlayMarkers.forEach(m => {
+        m.style.left = (offX + parseFloat(m.dataset.cx) * mapSc) + 'px';
+        m.style.top  = (offY + parseFloat(m.dataset.cy) * mapSc) + 'px';
+      });
+    }
+
+    function updateOverlays() {
+      overlayEls.forEach((item, i) => {
+        const { el, svgSize, xOffset, yOffset } = item;
+        const m    = overlayMarkers[i];
+        const r    = m.getBoundingClientRect();
+        const mapSc = Math.min(window.innerWidth / VBW, window.innerHeight / VBH);
+        const pzRect = pzEl.getBoundingClientRect();
+        const curScale = pzRect.width / window.innerWidth;
+        const px = svgSize * mapSc * curScale;
+        const sc = mapSc * curScale;
+        el.style.width  = px + 'px';
+        el.style.height = px + 'px';
+        el.style.left   = (r.left - px / 2 + xOffset * sc) + 'px';
+        el.style.top    = (r.top  - px      + yOffset * sc) + 'px';
+      });
+    }
+
+    // מנגן רק סרטונים הנמצאים בתצוגה, משהה את השאר — חוסך כוח עיבוד
+    function updateVideoPlayback() {
+      const W = window.innerWidth, H = window.innerHeight;
+      const MARGIN = 250; // מתחיל לנגן קצת לפני שנכנס לתצוגה — כדי שיהיה מוכן וחלק
+      overlayEls.forEach(item => {
+        const r   = item.el.getBoundingClientRect();
+        const vis = r.right > -MARGIN && r.left < W + MARGIN && r.bottom > -MARGIN && r.top < H + MARGIN;
+        const vid = item.el.querySelector('video');
+        if (!vid) return;
+        if (vis  && vid.paused)  vid.play().catch(() => {});
+        if (!vis && !vid.paused) vid.pause();
+      });
+    }
+
+    positionOverlayMarkers();
+    window.addEventListener('resize', () => { positionOverlayMarkers(); updateOverlays(); updateVideoPlayback(); });
+    setTimeout(() => { updateOverlays(); updateVideoPlayback(); updateGlows(); }, 300);
+
+    // Fade out hint after 5 seconds
+    setTimeout(() => hint.classList.add('hidden'), 5000);
+
+    // Resume only visible videos when user returns to app after backgrounding
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') updateVideoPlayback();
+    });
+
+    // iOS blocks autoplay until first user gesture — unlock on first touch
+    document.addEventListener('touchstart', function unlockVideos() {
+      overlayEls.forEach(item => {
+        const vid = item.el.querySelector('video');
+        if (vid) vid.play().catch(() => {});
+      });
+      document.removeEventListener('touchstart', unlockVideos);
+    }, { once: true, passive: true });
+
+    // ── Pink glow on visited stations ────────────────────────────
+    const glowEls = CHECKPOINTS.map(cp => {
+      const el = document.createElement('div');
+      el.className = 'station-glow';
+      document.body.appendChild(el);
+      return { el, cp };
+    });
+
+    function updateGlows() {
+      const p = getProgress();
+      const cW = window.innerWidth, cH = window.innerHeight;
+      const mapSc  = Math.min(cW / VBW, cH / VBH);
+      const pzRect = pzEl.getBoundingClientRect();
+      const curScale = pzRect.width / cW;
+      const glowSvgPx = 80 * mapSc * curScale;
+      // toggle .visited on video overlay elements for shape-following drop-shadow glow
+      overlayEls.forEach(item => {
+        const cp = CHECKPOINTS.find(c => c.id === item.dotId);
+        if (!cp) return;
+        const shouldGlow = (!!p[cp.id] || !!cp.alwaysGlow) && !cp.noGlow;
+        item.el.classList.toggle('visited', shouldGlow);
+      });
+
+      glowEls.forEach(({ el, cp }) => {
+        if ((!p[cp.id] && !cp.alwaysGlow) || cp.noGlow) { el.style.display = 'none'; return; }
+        const overlayItem = overlayByDotId[cp.id];
+        if (overlayItem) {
+          const r    = overlayItem.el.getBoundingClientRect();
+          if (!r.width) { el.style.display = 'none'; return; } // overlay not yet positioned
+          const cx   = r.left + r.width  / 2;
+          const cy   = r.top  + r.height / 2;
+          const size = r.width * 1.25; // slightly larger than overlay so pink spills outside the shape
+          el.style.display = 'block';
+          el.style.width   = size + 'px';
+          el.style.height  = size + 'px';
+          el.style.left    = cx + 'px';
+          el.style.top     = cy + 'px';
+        } else {
+          const m = dotMarkers[cp.dotIndex];
+          const r = m.getBoundingClientRect();
+          el.style.display = 'block';
+          el.style.width   = glowSvgPx + 'px';
+          el.style.height  = glowSvgPx + 'px';
+          el.style.left    = r.left + 'px';
+          el.style.top     = r.top  + 'px';
+        }
+      });
+    }
+    window._updateGlows = updateGlows;
+
+    window.addEventListener('resize', updateGlows);
+    setTimeout(updateGlows, 800); // second pass in case overlays were still positioning at 300ms
+
+    // ── Real-time location dot ────────────────────────────────────
+    const locMarker = document.createElement('div');
+    locMarker.style.cssText = 'position:absolute;width:1px;height:1px;pointer-events:none;opacity:0;z-index:-1';
+    pzEl.appendChild(locMarker);
+
+    let _locSvgX = null, _locSvgY = null;
+    let _lastGpsTs = 0;
+
+    function positionLocMarker() {
+      if (_locSvgX === null) return;
+      const cW = window.innerWidth, cH = window.innerHeight;
+      const mapSc = Math.min(cW / VBW, cH / VBH);
+      const offX  = (cW - VBW * mapSc) / 2;
+      const offY  = (cH - VBH * mapSc) / 2;
+      locMarker.style.left = (offX + _locSvgX * mapSc) + 'px';
+      locMarker.style.top  = (offY + _locSvgY * mapSc) + 'px';
+    }
+
+    // Pan map to center on current GPS location
+    function panToUser() {
+      if (_locSvgX === null) return;
+      positionLocMarker();
+      const r  = locMarker.getBoundingClientRect();
+      const cW = window.innerWidth, cH = window.innerHeight;
+      const { x: px, y: py } = pz.getPan();
+      pz.pan(px + (cW / 2 - r.left), py + (cH / 2 - r.top), { animate: true });
+    }
+
+    let _gpsStarted = false;
+    function startLocationTracking() {
+      if (_gpsStarted || !navigator.geolocation) return;
+      _gpsStarted = true;
+      navigator.geolocation.watchPosition(
+        pos => {
+          const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+          _lastGpsLat = lat; _lastGpsLng = lng;
+          _lastGpsAcc = accuracy; _lastGpsTs = Date.now();
+          const svg = gpsToSvgIDW(lat, lng);
+          if (!svg) return;
+          _locSvgX = svg.x; _locSvgY = svg.y;
+          positionLocMarker();
+          // no auto-pan — map stays centred on museum on load; panToUser() available via _panToUser()
+          if (window._checkKameaProximity) window._checkKameaProximity(lat, lng);
+          // update visited-station button when user moves in/out of range
+          if (activeCP && activeCP.lat !== null && getProgress()[activeCP.id]) {
+            const d = gpsDistance(lat, lng, activeCP.lat, activeCP.lng);
+            const inR = d <= (activeCP.radiusM ?? RADIUS_M);
+            dotBtn.textContent = inR ? 'אתה בתחנה זו' : 'ביקרת בתחנה זו';
+            dotBtn.className   = inR ? 'success' : 'visited-gone';
+          }
+        },
+        null,
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
+      );
+    }
+    window._startLocationTracking = startLocationTracking;
+    window._panToUser = panToUser;
+
+    // Start GPS immediately only for returning users (already passed onboarding)
+    if (localStorage.getItem('muza-onboarded')) startLocationTracking();
+
+    window.addEventListener('resize', positionLocMarker);
+
+  }
+
+  // ── Card positioning ───────────────────────────────────────────
+  function positionCard(group, meta) {
+    // getBoundingClientRect gives us screen-space coordinates
+    // even when panzoom has transformed the SVG
+    const rect    = group.getBoundingClientRect();
+    const centerX = rect.left + rect.width  / 2;
+    const topY    = rect.top;                     // building is already lifted by CSS
+
+    card.style.left = centerX + 'px';
+    card.style.top  = (topY - 16) + 'px';        // 16px gap above building top
+
+    // Reset then show (force reflow so transition fires)
+    card.classList.remove('visible');
+    card.style.transform = 'translateX(-50%) translateY(10px)';
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        cardTitle.textContent   = meta.name;
+        visitBtn.dataset.url    = meta.url;
+        card.classList.add('visible');
+      });
+    });
+  }
+
+  function closeCard() {
+    if (activeGroup) {
+      activeGroup.classList.remove('active');
+      activeGroup = null;
+    }
+    card.classList.remove('visible');
+  }
+
+  // ── Card buttons ───────────────────────────────────────────────
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeCard();
+  });
+
+  visitBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const url = visitBtn.dataset.url || '#';
+    window.open(url, '_blank');
+  });
+
+  // Prevent card clicks from closing (bubbling to SVG)
+  card.addEventListener('click', (e) => e.stopPropagation());
+
+  // ── Countdown timer — real-time until event end ─────────────────
+  (function initTimer() {
+    const EVENT_END_HOUR = 23; // האירוע מסתיים ב-23:00
+    const display = document.getElementById('timer-display');
+
+    function getRemaining() {
+      const now = new Date();
+      const end = new Date(now);
+      end.setHours(EVENT_END_HOUR, 0, 0, 0);
+      return Math.max(0, Math.floor((end - now) / 1000));
+    }
+
+    function fmt(s) {
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      return `${h}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+    }
+
+    function tick() {
+      const remaining = getRemaining();
+      const t = fmt(remaining);
+      display.textContent = t;
+      const ot = document.getElementById('onboard-timer');
+      if (ot) { ot.textContent = t; ot.classList.toggle('urgent', remaining <= 600); }
+      display.classList.toggle('urgent', remaining <= 600);
+    }
+
+    tick();
+    setInterval(tick, 1000);
+    window.getEventRemaining = getRemaining;
+  })();
+
+  // ── Onboarding ────────────────────────────────────────────────
+  const ONBOARD_SLIDES = [
+    {
+      title: 'ברוכים הבאים ללילה הלבן!',
+      text: null, // מחושב דינמית לפי הזמן שנשאר עד 23:00
+      btn: 'המשך'
+    },
+    {
+      title: 'איך זה עובד?',
+      text: 'במפה שלפניכם מופיעים 9 פרויקטים ייחודיים שמשתתפים באירוע הלילה בלבד. האפליקציה תזהה אוטומטית את המיקום שלכם ותדע לסמן בכל פרויקט שבו ביקרתם.',
+      btn: 'המשך'
+    },
+    {
+      title: 'סיימתם את התחנות?',
+      text: 'עברו אצלנו בתחנה הסופית שבכניסה למוזיאון ואספו את הפרס שמגיע לכם!',
+      note: '<strong>שימו לב!</strong> המלאי מוגבל<br>אבל בלי לחץ',
+      btn: 'בואו נתחיל!'
+    },
+  ];
+
+  function make3Arrow(filled) {
+    const pink = '#FF7BFF';
+    const paths = [
+      'M49.0576 16.6511V21.3493H0.5V16.6511H49.0576Z',
+      'M106.705 16.6511V21.3493H58.1472V16.6511H106.705Z',
+      'M169.294 18.9971L168.791 19.502H168.798L151.106 37.29L147.807 33.9736L159.511 22.2012L160.359 21.3486H115.794V16.6514H160.359L159.511 15.7988L147.807 4.02539L151.106 0.708984L169.294 18.9971Z'
+    ];
+    return '<svg viewBox="0 0 170 38" fill="none" xmlns="http://www.w3.org/2000/svg">'
+      + paths.map((d, i) =>
+          `<path d="${d}" fill="${i < filled ? pink : 'none'}" stroke="${pink}"/>`
+        ).join('')
+      + '</svg>';
+  }
+
+  function initOnboarding() {
+    const overlay = document.getElementById('onboarding');
+    if (!overlay) return;
+
+    let slide = 0;
+    const titleEl = document.getElementById('onboard-title');
+    const textEl  = document.getElementById('onboard-text');
+    const btnEl   = document.getElementById('onboard-btn');
+    const arrowEl = document.getElementById('onboard-arrow-wrap');
+
+    function showSlide() {
+      const s = ONBOARD_SLIDES[slide];
+      titleEl.textContent = s.title;
+      if (slide === 0 && window.getEventRemaining) {
+        const rem = window.getEventRemaining();
+        const h   = Math.floor(rem / 3600);
+        const m   = Math.floor((rem % 3600) / 60);
+        const timeStr = h > 0
+          ? `${h}:${String(m).padStart(2,'0')} שעות`
+          : `${m} דקות`;
+        textEl.textContent = `נשאר לכם עוד ${timeStr} עד סיום האירוע (23:00). בלי לחץ אבל יש המון מה לראות, ובשביל זה אנחנו כאן!`;
+      } else {
+        textEl.textContent = s.text || '';
+      }
+      btnEl.textContent   = s.btn;
+      arrowEl.innerHTML   = make3Arrow(slide + 1);
+      const noteEl = document.getElementById('onboard-note');
+      if (noteEl) {
+        if (s.note) { noteEl.innerHTML = s.note; noteEl.style.display = ''; }
+        else        { noteEl.innerHTML = '';      noteEl.style.display = 'none'; }
+      }
+      const backEl = document.getElementById('onboard-back-btn');
+      if (backEl) backEl.style.visibility = slide > 0 ? 'visible' : 'hidden';
+      // banner רק בדף האחרון
+      const bEl = document.getElementById('install-banner');
+      if (slide === ONBOARD_SLIDES.length - 1) {
+        setTimeout(() => showBanner(), 400);
+      } else if (bEl) {
+        bEl.classList.remove('show');
+      }
+    }
+
+    function openOverlay() {
+      slide = 0;
+      showSlide();
+      overlay.classList.remove('hidden');
+    }
+
+    btnEl.addEventListener('click', () => {
+      slide++;
+      if (slide >= ONBOARD_SLIDES.length) {
+        overlay.classList.add('hidden');
+        localStorage.setItem('muza-onboarded', '1');
+        const bEl = document.getElementById('install-banner');
+        if (bEl) bEl.classList.remove('show');
+        // Request GPS permission now that user has seen the onboarding
+        if (window._startLocationTracking) window._startLocationTracking();
+      } else {
+        showSlide();
+      }
+    });
+
+    const backEl = document.getElementById('onboard-back-btn');
+    if (backEl) backEl.addEventListener('click', () => {
+      if (slide > 0) { slide--; showSlide(); }
+    });
+
+    window.openOnboarding = openOverlay;
+    if (!localStorage.getItem('muza-onboarded')) openOverlay();
+  }
+
+  // ── Check-in system ───────────────────────────────────────────
+  // dotIndex = אינדקס ה-<g> בתוך #dots (0-based), תואם לנקודה על המפה
+  const CHECKPOINTS = [
+    { id: 1,  dotIndex: 0, lat: 32.1027984, lng: 34.7961752, name: 'השוק מתעורר',      image: 'השוק מתעורר לוגו.png', charmThumb: 'charm-dome.webp',
+      desc: 'בין סמטאות האבן של כיפות היוצרים, מסתתר עולם של בעלי מלאכה. לערב אחד, המתחם מתעורר מחדש והופך לשוק חי ונושם. לא רק מסתכלים על השוק, נכנסים אליו.',
+      artists: 'מישר זוהר, זהר לילי חלקון, נטע גילמור, טליה יעיש פז' },
+    { id: 2,  dotIndex: 1, lat: 32.1026371, lng: 34.7975079, name: 'לא להמחשה בלבד',   image: 'לא להמחשה.png', charmThumb: 'charm-circle2.webp',
+      desc: 'כדי להנגיש את תהליך העיצוב, יצרנו חוויה אינטראקטיבית שבה המבקרים משפיעים בזמן אמת על היצירה מתוך תחושותיהם. בסיום נוצרת עבורם יצירה אישית וגנרטיבית הניתנת לשיתוף.',
+      artists: 'נטלי רוגוז׳ניקוב, נועם לב מאיר ומעין לונברג' },
+    { id: 3,  dotIndex: 2, lat: 32.1028433, lng: 34.7966060, name: 'דוט-טו-דוט', image: 'דוט טו דוט.png', charmThumb: 'charm-dot2dot.webp',
+      desc: 'מה הכי מסקרן או מטריד אותנו לגבי בינה מלאכותית? דרך בחירה, חשיפה וגילוי, המיצב בוחן כיצד אנו נעזרים בה, ועד כמה אנו נשענים עליה.',
+      artists: 'סתיו ישראל, אוריין הגר, אלונה טסטה ושירה גיגי' },
+    { id: 4,  dotIndex: 3, lat: 32.102776, lng: 34.797195, name: 'Pixelate',          image: 'pixelate.png', charmThumb: 'charm-pixel.webp',
+      desc: 'חווית פסיפס אינטראקטיבית המוקרנת על הפסיפס הקיים במוזיאון. באמצעות שלושה סוגי פיקסלים ניתן לייצר צורות, דפוסים ופטרנים בצבעים זוהרים המגיבים לחומריות, ויוצרים חיבור בין ישן וחדש, חומרי ודיגיטלי.',
+      artists: 'פז שחם, נעם אסתר כהן, דפנה מלניק, שני שעני' },
+    { id: 5,  dotIndex: 4, lat: 32.1027518, lng: 34.7968373, name: 'Apollo 11',         image: 'אפולו 11.png', charmThumb: 'charm-star2.webp',
+      desc: 'פרויקט "שדרת הכוכבים העולים" מביא את הוליווד למוז״א לערב חד-פעמי. הפרויקט שם במרכז את האומנים האנונימיים מחממת שנקר בחוויה אינטראקטיבית: בעזרת אפליקציית ניווט, המבקרים יסרקו כוכבים ויראו לאן היוצרים יכולים להגיע.',
+      artists: 'שחר חלבי, הדר בן יעקוב ועומר גיא' },
+    { id: 6,  dotIndex: 5, lat: 32.10246, lng: 34.79607, name: 'בלי לחץ', alwaysGlow: true },
+    { id: 7,  dotIndex: 6, lat: 32.1024564, lng: 34.7961249, name: 'Pythia',            image: 'פיטאה.png', charmThumb: 'charm-noname.webp',
+      desc: 'Pythia היא מגדת עתידות עכשווית - אורקל דיגיטלי המתרגם שאלה אישית למסרים נבואיים מודפסים. דרך ממשק טאצ׳, חוויית AI ופלט פיזי, הפרויקט מציע פרשנות חדשה לטקס העתיק של חיפוש תשובה, וממקם אותו בתוך עולם של אלגוריתמים, אמונה ופרסונליזציה.',
+      artists: 'תהל שלגי שקד נבט נועה שלום וזוהר אלהרר' },
+    { id: 8,  dotIndex: 7, lat: 32.1025337, lng: 34.7975961, radiusM: 30, name: 'Kamea',             image: 'קמע.png', charmThumb: 'charm-kamea.webp',
+      desc: 'מאז ומעולם ליווה אותנו הצורך לייחל לטוב. פרויקט "קמע", השוכן בביתן נחושתן, מחבר בין סיפורם ההיסטורי של הכורים לבין האנושיות שלנו, ומזמין אתכם להאזין, לחוות ולגלות מה אתם הייתם מזמנים לחייכם.',
+      artists: 'תמוז סדן, שי ארצי, רינה נייקוב' },
+    { id: 9,  dotIndex: 8, lat: 32.10238, lng: 34.79631, name: 'Vestige',           image: 'וסטיג.png', charmThumb: 'charm-vestige.webp',
+      desc: 'הביאנלה הופשטה לצלליות. מתוך האוסף המופשט, כל מבקר יוצר קומפוזיציה חדשה ומגלה דרך אחרת להתבונן בעבודות וביחסים ביניהן.',
+      artists: 'נעם נחום, ליאן יגודה, דוניא אסעד ואלינה סבלובה' },
+    { id: 10, dotIndex: 9, lat: 32.1024087, lng: 34.7962962, name: 'הנגרר',             image: 'הנגרר.png', charmThumb: 'charm-hanigrar.webp',
+      desc: 'מענה אלטרנטיבי למופעי המוזיאון - אם קצת נמאס או משעממם לכם בואו לראות את הדברים מזווית אחרת, מה היצירות רואות כשאף אחד מאיתנו לא שם לב?',
+      artists: 'אור יחזקאל, דניאל איידן, דניאל זיגלבוים, אלמוג ענבר אמיר' },
+  ];
+
+  const RADIUS_M = 15;
+
+  // מצב בדיקה: הוסיפו ?test=1 לכתובת כדי לאפשר "הגעתי" מכל מקום (לבדיקות בלבד)
+  const TEST_MODE = /[?&]test=1\b/.test(location.search);
+
+  function gpsDistance(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const φ1 = lat1 * Math.PI/180, φ2 = lat2 * Math.PI/180;
+    const Δφ = (lat2-lat1) * Math.PI/180, Δλ = (lng2-lng1) * Math.PI/180;
+    const a = Math.sin(Δφ/2)**2 + Math.cos(φ1)*Math.cos(φ2)*Math.sin(Δλ/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  }
+
+  // Extra GPS-to-SVG calibration anchors (beyond checkpoints) for better accuracy
+  const EXTRA_GPS_ANCHORS = [
+    { lat: 32.1030449, lng: 34.7960431, svgX: 1926, svgY: 1616 }, // entrance / shop area
+  ];
+
+  function gpsToSvgIDW(lat, lng) {
+    let totalW = 0, sumX = 0, sumY = 0;
+    // Checkpoint anchors
+    for (const cp of CHECKPOINTS) {
+      if (cp.lat === null || cp.dotIndex < 0 || cp.dotIndex >= DOT_SVG_COORDS.length) continue;
+      const svgX = DOT_SVG_COORDS[cp.dotIndex].cx, svgY = DOT_SVG_COORDS[cp.dotIndex].cy;
+      const d = gpsDistance(lat, lng, cp.lat, cp.lng);
+      if (d < 0.5) return { x: svgX, y: svgY };
+      const w = 1 / (d * d);
+      totalW += w; sumX += w * svgX; sumY += w * svgY;
+    }
+    // Extra calibration anchors
+    for (const a of EXTRA_GPS_ANCHORS) {
+      const d = gpsDistance(lat, lng, a.lat, a.lng);
+      if (d < 0.5) return { x: a.svgX, y: a.svgY };
+      const w = 1 / (d * d);
+      totalW += w; sumX += w * a.svgX; sumY += w * a.svgY;
+    }
+    return totalW > 0 ? { x: sumX / totalW, y: sumY / totalW } : null;
+  }
+
+  function getProgress() {
+    try { return JSON.parse(localStorage.getItem('muza-progress') || '{}'); }
+    catch (_) { return {}; }
+  }
+  function saveProgress(id) {
+    const p = getProgress();
+    p[id] = true;
+    localStorage.setItem('muza-progress', JSON.stringify(p));
+  }
+
+  // ── תמונות הוכחת-הגעה (גיבוי למקרה של שיבושי GPS) ─────────────
+  function getPhotos() {
+    try { return JSON.parse(localStorage.getItem('muza-photos') || '{}'); }
+    catch (_) { return {}; }
+  }
+  function savePhoto(id, dataUrl) {
+    const ph = getPhotos();
+    ph[id] = dataUrl;
+    try { localStorage.setItem('muza-photos', JSON.stringify(ph)); } catch (_) {}
+  }
+  function getPhoto(id) {
+    return getPhotos()[id];
+  }
+  // מכווץ תמונה שצולמה לתמונה קטנה וקלה לפני שמירה ב-localStorage
+  function resizeImageFile(file, maxSize, quality) {
+    return new Promise(resolve => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > height && width > maxSize) { height = Math.round(height * maxSize / width); width = maxSize; }
+        else if (height > maxSize)             { width  = Math.round(width  * maxSize / height); height = maxSize; }
+        const canvas = document.createElement('canvas');
+        canvas.width  = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = url;
+    });
+  }
+
+  function renderProgress() {
+    const p    = getProgress();
+    const done = CHECKPOINTS.filter(c => p[c.id]).length;
+    for (let i = 0; i < 9; i++) {
+      const el = document.getElementById('pseg-' + i);
+      if (!el) continue;
+      if (i < done) { el.setAttribute('fill', '#FF7BFF'); el.setAttribute('stroke', '#FF7BFF'); }
+      else          { el.setAttribute('fill', 'none');    el.setAttribute('stroke', '#FF7BFF'); }
+    }
+    if (window._updateGlows) window._updateGlows();
+  }
+
+  // ── Dot popup ─────────────────────────────────────────────────
+  const dotPopup    = document.getElementById('dot-popup');
+  const dotImage    = document.getElementById('dot-popup-image');
+  const dotTitle    = document.getElementById('dot-popup-title');
+  const dotStatus   = document.getElementById('dot-popup-status');
+  const dotText     = document.getElementById('dot-popup-text');
+  const dotArtists  = document.getElementById('dot-popup-artists');
+  const dotBtn      = document.getElementById('dot-checkin-btn');
+  const dotCameraBtn   = document.getElementById('dot-camera-btn');
+  const dotCameraInput = document.getElementById('dot-camera-input');
+  const dotMoreHint = document.getElementById('dot-popup-more-hint');
+  const dotClose    = document.getElementById('dot-popup-close');
+  let   activeCP    = null;
+
+  function updateCameraBtn(cpId) {
+    const photo = getPhoto(cpId);
+    if (photo) {
+      dotCameraBtn.innerHTML = `<img src="${photo}" alt="" style="width:38px;height:38px;border-radius:50%;object-fit:cover;display:block;">`;
+      dotCameraBtn.classList.remove('done');
+    } else {
+      dotCameraBtn.innerHTML = '<span class="cam-icon"></span>';
+      dotCameraBtn.classList.remove('done');
+    }
+  }
+
+  function openDotPopup(cp) {
+    activeCP = cp;
+    const p         = getProgress();
+    const noCheckin = cp.id === 6;
+    const visited   = !!p[cp.id];
+    if (cp.image) { dotImage.src = cp.image; dotImage.alt = cp.name; }
+    else          { dotImage.removeAttribute('src'); dotImage.alt = ''; }
+    dotPopup.classList.toggle('big-logo', cp.id === 1 || cp.id === 2);
+    dotTitle.textContent  = cp.name;
+    dotText.textContent   = cp.desc || '';
+    dotArtists.textContent = cp.artists || '';
+    dotMoreHint.style.display = cp.desc ? 'flex' : 'none';
+    dotStatus.textContent = '';
+    if (visited) {
+      const inRange = _lastGpsLat !== null && cp.lat !== null &&
+                      gpsDistance(_lastGpsLat, _lastGpsLng, cp.lat, cp.lng) <= (cp.radiusM ?? RADIUS_M);
+      dotBtn.textContent = inRange ? 'אתה בתחנה זו' : 'ביקרת בתחנה זו';
+      dotBtn.className   = inRange ? 'success' : 'visited-gone';
+      dotBtn.disabled    = true;
+    } else {
+      dotBtn.textContent = 'הגעתי!';
+      dotBtn.disabled    = noCheckin;
+      dotBtn.className   = '';
+    }
+    dotBtn.style.display  = noCheckin ? 'none' : 'block';
+    dotCameraBtn.style.display = noCheckin ? 'none' : 'flex';
+    updateCameraBtn(cp.id);
+    const charmsLink = document.getElementById('dot-charms-link');
+    if (charmsLink) charmsLink.style.display = (visited && !noCheckin) ? 'block' : 'none';
+    dotPopup.classList.remove('expanded');
+    dotPopup.style.transform = '';
+    dotPopup.classList.add('visible');
+  }
+
+  function closeDotPopup() {
+    dotPopup.classList.remove('visible', 'expanded', 'big-logo');
+    dotPopup.style.transform = '';
+    dotBtn.style.display = 'block';
+    dotCameraBtn.style.display = 'flex';
+    dotImage.classList.remove('glow-always');
+    const charmsLink = document.getElementById('dot-charms-link');
+    if (charmsLink) charmsLink.style.display = 'none';
+    activeCP = null;
+  }
+
+  function openInfoToast(gd) {
+    activeCP = null;
+    dotImage.removeAttribute('src');
+    dotImage.alt = '';
+    dotImage.classList.remove('glow-always');
+    dotTitle.textContent  = gd.name;
+    dotText.textContent   = '';
+    dotArtists.textContent = '';
+    dotMoreHint.style.display = 'none';
+    dotStatus.textContent = '';
+    dotBtn.style.display  = 'none';
+    dotCameraBtn.style.display = 'none';
+    dotPopup.classList.remove('expanded');
+    dotPopup.style.transform = '';
+    dotPopup.classList.add('visible');
+  }
+
+  function openStudioPopup() {
+    activeCP = null;
+    dotPopup.classList.remove('big-logo');
+    dotImage.src = 'לוגו-חדש.svg';
+    dotImage.alt = 'בלי לחץ';
+    dotImage.classList.add('glow-always');
+    dotTitle.textContent  = 'בלי לחץ';
+    dotText.textContent   = 'המדריך האינטראקטיבי שלכם ללילה הלבן במוז"א. ממשק דינמי שמחבר אתכם ל-9 פרויקטים חד-פעמיים, מתריע בזמן אמת שלא תפספסו דבר, ומוביל אתכם לפרס שמחכה לכם בכניסה.';
+    dotArtists.textContent = 'גל זוהר, אופיר פלד, שירן אמוס, עדיאל טמר';
+    dotMoreHint.style.display = 'flex';
+    dotStatus.textContent = 'כבר ביקרת בתחנה זו';
+    dotBtn.style.display  = 'none';
+    dotCameraBtn.style.display = 'none';
+    const charmsLink = document.getElementById('dot-charms-link');
+    if (charmsLink) charmsLink.style.display = 'none';
+    dotPopup.classList.remove('expanded');
+    dotPopup.style.transform = '';
+    dotPopup.classList.add('visible');
+  }
+
+  dotClose.addEventListener('click', e => { e.stopPropagation(); closeDotPopup(); });
+  dotPopup.addEventListener('click', e => e.stopPropagation());
+  document.getElementById('dot-charms-link').addEventListener('click', () => {
+    closeDotPopup();
+    openCharmsOverlay();
+  });
+
+  // ── Bottom-sheet swipe to expand / dismiss ─────────────────
+  ;(function() {
+    let startY = 0, lastY = 0, dragging = false;
+
+    dotPopup.addEventListener('touchstart', e => {
+      if (e.target.closest('#dot-checkin-btn') || e.target.closest('#dot-camera-btn') || e.target.closest('#dot-popup-close')) return;
+      startY   = e.touches[0].clientY;
+      lastY    = startY;
+      dragging = true;
+      dotPopup.classList.add('dragging');
+    }, { passive: true });
+
+    dotPopup.addEventListener('touchmove', e => {
+      if (!dragging) return;
+      lastY = e.touches[0].clientY;
+      const delta = lastY - startY;
+      const isExp = dotPopup.classList.contains('expanded');
+
+      if (!isExp && delta > 0) {
+        dotPopup.style.transform = `translateY(${delta}px)`;
+      } else if (!isExp && delta < 0) {
+        // elastic drag up, limited
+        dotPopup.style.transform = `translateY(${Math.max(delta, -window.innerHeight * 0.6)}px)`;
+      } else if (isExp && delta > 0) {
+        dotPopup.style.transform = `translateY(${delta}px)`;
+      }
+    }, { passive: true });
+
+    dotPopup.addEventListener('touchend', () => {
+      if (!dragging) return;
+      dragging = false;
+      dotPopup.classList.remove('dragging');
+      const delta  = lastY - startY;
+      const isExp  = dotPopup.classList.contains('expanded');
+      dotPopup.style.transform = ''; // hand control back to CSS
+
+      if (!isExp) {
+        if (delta < -80)  { dotPopup.classList.add('expanded'); }
+        else if (delta > 100) { closeDotPopup(); }
+      } else {
+        if (delta > 80)   { dotPopup.classList.remove('expanded'); }
+        if (delta > 250)  { closeDotPopup(); }
+      }
+    });
+
+    // Reset drag state on touch cancel (notification, call, etc.) or global touchend
+    function _resetDrag() {
+      if (!dragging) return;
+      dragging = false;
+      dotPopup.classList.remove('dragging');
+      dotPopup.style.transform = '';
+    }
+    dotPopup.addEventListener('touchcancel', _resetDrag, { passive: true });
+    document.addEventListener('touchend', _resetDrag, { passive: true });
+  })();
+
+  // לחיצה על "הגעתי" בתוך הפופאפ
+  dotBtn.addEventListener('click', () => {
+    if (!activeCP) return;
+    const cp = activeCP;
+
+    // מצב בדיקה (?test=1 בכתובת) — מאשר הגעה מיידית בלי לבדוק מיקום בפועל
+    if (TEST_MODE) {
+      saveProgress(cp.id);
+      renderProgress();
+      dotBtn.textContent    = 'אתה בתחנה זו';
+      dotBtn.disabled       = true;
+      dotBtn.className      = 'success';
+      dotStatus.textContent = '';
+      const charmsLink = document.getElementById('dot-charms-link');
+      if (charmsLink) charmsLink.style.display = 'block';
+      return;
+    }
+
+    if (!navigator.geolocation) return;
+
+    dotBtn.textContent    = 'בודק...';
+    dotBtn.disabled       = true;
+    dotStatus.textContent = '';
+
+    function handleCheckinPos(lat, lng, acc) {
+      const dist = gpsDistance(lat, lng, cp.lat, cp.lng);
+      if (dist <= (cp.radiusM ?? RADIUS_M)) {
+        saveProgress(cp.id);
+        renderProgress();
+        dotBtn.textContent    = 'אתה בתחנה זו';
+        dotBtn.disabled       = true;
+        dotBtn.className      = 'success';
+        dotStatus.textContent = '';
+        const charmsLink = document.getElementById('dot-charms-link');
+        if (charmsLink) charmsLink.style.display = 'block';
+      } else {
+        const m      = Math.round(dist);
+        const accStr = acc ? ` (דיוק ±${Math.round(acc)}מ)` : '';
+        dotBtn.textContent    = 'הגעתי!';
+        dotBtn.className      = 'fail';
+        dotBtn.disabled       = true;
+        dotStatus.textContent = `אתה ${m} מטר מהנקודה${accStr}`;
+        setTimeout(() => {
+          dotBtn.className      = '';
+          dotBtn.disabled       = false;
+          dotStatus.textContent = '';
+        }, 3000);
+      }
+    }
+
+    if (_lastGpsLat !== null) {
+      handleCheckinPos(_lastGpsLat, _lastGpsLng, _lastGpsAcc);
+    } else {
+      navigator.geolocation.getCurrentPosition(
+        pos => handleCheckinPos(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
+        (err) => {
+          dotBtn.textContent = 'הגעתי!';
+          dotBtn.className   = '';
+          dotBtn.disabled    = false;
+          if (err.code === 1) {
+            document.getElementById('location-guide').classList.add('visible');
+          } else {
+            dotStatus.textContent = 'לא ניתן לקבל מיקום';
+            setTimeout(() => { dotStatus.textContent = ''; }, 3000);
+          }
+        },
+        { enableHighAccuracy: true, timeout: 5000 }
+      );
+    }
+  });
+
+  // לחיצה על אייקון המצלמה — צילום תמונת הוכחת-הגעה (גיבוי לשיבושי GPS)
+  dotCameraBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!activeCP) return;
+    dotCameraInput.click();
+  });
+
+  dotCameraInput.addEventListener('change', () => {
+    const file = dotCameraInput.files && dotCameraInput.files[0];
+    const cp   = activeCP;
+    dotCameraInput.value = '';
+    if (!file || !cp) return;
+
+    resizeImageFile(file, 480, 0.6).then(dataUrl => {
+      savePhoto(cp.id, dataUrl);
+      if (activeCP === cp) updateCameraBtn(cp.id);
+
+      // הצילום משמש כהוכחת הגעה חלופית — מסמן את התחנה כבוקרה גם אם ה-GPS לא אישר
+      if (!getProgress()[cp.id]) {
+        saveProgress(cp.id);
+        renderProgress();
+        if (activeCP === cp) {
+          dotBtn.textContent    = 'ביקרת בתחנה זו';
+          dotBtn.disabled       = false;
+          dotBtn.className      = 'success';
+          dotStatus.textContent = '';
+          const charmsLink = document.getElementById('dot-charms-link');
+          if (charmsLink) charmsLink.style.display = 'block';
+        }
+      }
+    });
+  });
+
+  renderProgress();
+
+  // ── Map SVG loader ─────────────────────────────────────────────
+
+  async function loadMapWithFonts(pzEl) {
+    try {
+      const [svgText, boldBuf, lightBuf] = await Promise.all([
+        fetch('mapnew.svg?v=' + (window._mapVer || Date.now())).then(r => r.text()),
+        fetch('NarkissYair-Bold.otf').then(r => r.arrayBuffer()),
+        fetch('NarkissYair-Light.otf').then(r => r.arrayBuffer()),
+      ]);
+      let out = '', b;
+      function buf2b64(buf) {
+        out = ''; b = new Uint8Array(buf);
+        for (let i = 0; i < b.length; i += 4096)
+          out += String.fromCharCode(...b.subarray(i, Math.min(i + 4096, b.length)));
+        return btoa(out);
+      }
+      const b64Bold  = buf2b64(boldBuf);
+      const b64Light = buf2b64(lightBuf);
+      const srcBold  = `url('data:font/otf;base64,${b64Bold}')  format('opentype')`;
+      const srcLight = `url('data:font/otf;base64,${b64Light}') format('opentype')`;
+      const css =
+        `@font-face{font-family:'NarkissYair-Bold';src:${srcBold};font-weight:700;font-display:block;}` +
+        `@font-face{font-family:'NarkissYairVariable-Bold';src:${srcBold};font-weight:700;font-display:block;}` +
+        `@font-face{font-family:'NarkissYair-Light';src:${srcLight};font-weight:300;font-display:block;}` +
+        `@font-face{font-family:'Narkiss Yair';src:${srcBold};font-weight:700;font-display:block;}` +
+        `@font-face{font-family:'Narkiss Yair';src:${srcLight};font-weight:300;font-display:block;}`;
+      // Inject fonts into document head so Chrome applies them to inline SVG text elements
+      const headStyle = document.createElement('style');
+      headStyle.textContent = css;
+      document.head.appendChild(headStyle);
+      const modified = svgText.replace(/<\/style>/, css + '</style>');
+      // Inline SVG into DOM — avoids blob-URL vanishing inside iOS Safari compositing layers
+      const parser = new DOMParser();
+      const svgDoc = parser.parseFromString(modified, 'image/svg+xml');
+      const svgEl  = svgDoc.documentElement;
+      if (svgEl.tagName === 'parsererror') throw new Error('SVG parse error');
+      // direction:ltr prevents the parent HTML dir="rtl" from shifting SVG text positions
+      svgEl.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden;direction:ltr;unicode-bidi:isolate;';
+      pzEl.insertBefore(document.adoptNode(svgEl), pzEl.firstChild);
+    } catch (_) {
+      // Fallback: plain img (no embedded fonts, but map still visible)
+      const fallback = document.createElement('img');
+      fallback.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;';
+      fallback.src = 'mapnew.svg';
+      pzEl.insertBefore(fallback, pzEl.firstChild);
+    }
+    // Hide loading screen only after map element is in the DOM.
+    // Use display:none instead of remove() — removing a fixed z-index:999 element
+    // on iOS Safari triggers a compositor flush that can drop the SVG layer.
+    loading.classList.add('hidden');
+    setTimeout(() => { loading.style.display = 'none'; }, 600);
+  }
+
+  // ── Smart toast notifications ──────────────────────────────────
+  ;(function() {
+    const toastEl   = document.getElementById('smart-toast');
+    const toastMsg  = document.getElementById('smart-toast-msg');
+    const toastBar  = document.getElementById('smart-toast-bar');
+    const toastClose = document.getElementById('smart-toast-close');
+    if (!toastEl) return;
+
+    let toastTimer = null;
+
+    function showToast(msg, durationMs) {
+      if (toastTimer) clearTimeout(toastTimer);
+      toastMsg.textContent = msg;
+      toastEl.classList.add('visible');
+      // progress bar drain animation
+      toastBar.style.animation = 'none';
+      toastBar.offsetWidth; // reflow
+      toastBar.style.animation = `toast-drain ${durationMs}ms linear forwards`;
+      toastTimer = setTimeout(hideToast, durationMs);
+    }
+
+    function hideToast() {
+      toastEl.classList.remove('visible');
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    }
+
+    toastClose.addEventListener('click', hideToast);
+
+    const TOAST_KEY = 'muza-toasts-shown';
+    function getShown() { try { return JSON.parse(localStorage.getItem(TOAST_KEY) || '{}'); } catch(_){return{};} }
+    function markShown(id) { const s=getShown(); s[id]=Date.now(); localStorage.setItem(TOAST_KEY, JSON.stringify(s)); }
+    function wasShown(id) { return !!getShown()[id]; }
+
+    // Toast 1: at 21:30 — one hour and a half left
+    function checkTimeToast() {
+      if (wasShown('time-2130')) return;
+      const now = new Date();
+      const h = now.getHours(), m = now.getMinutes();
+      if (h === 21 && m >= 30) {
+        markShown('time-2130');
+        showToast('אבל נשארה שעה וחצי לסיום', 8000);
+      }
+    }
+    setInterval(checkTimeToast, 30000);
+    checkTimeToast();
+
+    // Toast 2: after 1 hour of first use
+    const FIRST_OPEN_KEY = 'muza-first-open';
+    if (!localStorage.getItem(FIRST_OPEN_KEY)) localStorage.setItem(FIRST_OPEN_KEY, Date.now());
+    function checkHourToast() {
+      if (wasShown('hour-1')) return;
+      const firstOpen = parseInt(localStorage.getItem(FIRST_OPEN_KEY) || '0', 10);
+      if (Date.now() - firstOpen >= 60 * 60 * 1000) {
+        markShown('hour-1');
+        showToast('אבל המלאי מוגבל והפרסים אוזלים', 8000);
+      }
+    }
+    setInterval(checkHourToast, 60000);
+    checkHourToast();
+
+    // Toast 3: near station 8 (Kamea / ביתן נחושתן), 30m radius
+    const KAMEA_CP = CHECKPOINTS.find(c => c.id === 8);
+    let kamea_notified = wasShown('near-kamea');
+    window._checkKameaProximity = function(lat, lng) {
+      if (kamea_notified || !KAMEA_CP) return;
+      const visited = getProgress()[8];
+      if (visited) return; // already checked in
+      const d = gpsDistance(lat, lng, KAMEA_CP.lat, KAMEA_CP.lng);
+      if (d < 30) {
+        kamea_notified = true;
+        markShown('near-kamea');
+        showToast('אבל בביתן נחושתן — כבר ביקרת?', 10000);
+      }
+    };
+  })();
+
+  // ── Start ──────────────────────────────────────────────────────
+  loadMap();
+  initOnboarding();
+
+  // ── Toolbar — inline SVG hit areas ────────────────────────────
+  ;(function() {
+    const tb = document.getElementById('bottom-toolbar');
+    if (!tb) return;
+    // Prevent panzoom from intercepting toolbar touches
+    tb.addEventListener('touchstart',  e => e.stopPropagation(), { passive: true });
+    tb.addEventListener('pointerdown', e => e.stopPropagation());
+  })();
+
+  document.getElementById('toolbar-btn-info').addEventListener('click', () => {
+    if (window.openOnboarding) window.openOnboarding();
+  });
+  document.getElementById('toolbar-btn-finish').addEventListener('click', () => {
+    document.getElementById('finish-modal').classList.add('visible');
+  });
+  document.getElementById('toolbar-btn-charms').addEventListener('click', () => {
+    openCharmsOverlay();
+  });
+
+  // ── Charms overlay ─────────────────────────────────────────────
+  // Maps cp.id → charm number 1-9 (skipping cp.id=6 which is not a station)
+  const CHARM_CPS = CHECKPOINTS.filter(cp => cp.id !== 6);
+
+  // Pre-load middle frame of dot2dot video for charm 3 thumbnail
+  let dot2dotMidFrame = null;
+  (function() {
+    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+    const src = isSafari ? 'dot2dot_safari.mov' : 'dot2dot.webm';
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'metadata';
+    v.addEventListener('loadedmetadata', function() {
+      v.currentTime = v.duration * 0.5;
+    }, { once: true });
+    v.addEventListener('seeked', function() {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 128; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, 128, 128);
+        ctx.drawImage(v, 0, 0, 128, 128);
+        dot2dotMidFrame = c.toDataURL('image/png');
+        document.querySelectorAll('img[data-charm3]').forEach(el => { el.src = dot2dotMidFrame; });
+      } catch(e) {}
+    }, { once: true });
+    v.src = src;
+  })();
+
+  function buildCharmsGrid() {
+    const grid = document.getElementById('charms-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    const p = getProgress();
+    CHARM_CPS.forEach((cp, i) => {
+      const item = document.createElement('div');
+      item.className = 'charm-item';
+      const circle = document.createElement('div');
+      circle.className = 'charm-circle' + (p[cp.id] ? ' filled' : '');
+      if (cp.charmThumb) {
+        const img = document.createElement('img');
+        img.alt = '';
+        if (cp.id === 3) {
+          img.dataset.charm3 = '1';
+          img.src = dot2dotMidFrame || cp.charmThumb;
+        } else {
+          img.src = cp.charmThumb;
+        }
+        circle.appendChild(img);
+      }
+      const number = document.createElement('div');
+      number.className = 'charm-number';
+      number.textContent = i + 1;
+      item.appendChild(circle);
+      item.appendChild(number);
+      grid.appendChild(item);
+    });
+  }
+
+  function buildPhotoGallery() {
+    const grid     = document.getElementById('photos-grid');
+    const noPhotos = document.getElementById('photos-no-photos');
+    if (!grid) return;
+    const photos = getPhotos();
+    const items  = CHARM_CPS.filter(cp => photos[cp.id]);
+    grid.innerHTML = '';
+    if (!items.length) {
+      if (noPhotos) noPhotos.classList.remove('hidden');
+      return;
+    }
+    if (noPhotos) noPhotos.classList.add('hidden');
+    items.forEach(cp => {
+      const charmIdx = CHARM_CPS.findIndex(c => c.id === cp.id);
+      const item = document.createElement('div');
+      item.className = 'charm-item';
+      const circle = document.createElement('div');
+      circle.className = 'photo-circle';
+      const img = document.createElement('img');
+      img.src = photos[cp.id];
+      img.alt = '';
+      circle.appendChild(img);
+      const number = document.createElement('div');
+      number.className = 'charm-number';
+      number.textContent = charmIdx + 1;
+      item.appendChild(circle);
+      item.appendChild(number);
+      grid.appendChild(item);
+    });
+  }
+
+  function showPhotosPage() {
+    buildPhotoGallery();
+    const isFinished = !document.getElementById('charms-footer').classList.contains('hidden');
+    const pf = document.getElementById('photos-page-footer');
+    if (pf) pf.classList.toggle('hidden', !isFinished);
+    document.getElementById('charms-page').classList.add('hidden');
+    document.getElementById('photos-page').classList.remove('hidden');
+  }
+
+  function showCharmsPage() {
+    document.getElementById('photos-page').classList.add('hidden');
+    document.getElementById('charms-page').classList.remove('hidden');
+  }
+
+  function charmsSummaryHeadline(count) {
+    if (count <= 3) return 'לקחת את הזמן, אה?';
+    if (count <= 6) return 'הזמן טס כשנהנים';
+    return 'חבל על הזמן!';
+  }
+
+  function openCharmsOverlay(opts) {
+    opts = opts || {};
+    buildCharmsGrid();
+    // always start on charms page
+    document.getElementById('charms-page').classList.remove('hidden');
+    document.getElementById('photos-page').classList.add('hidden');
+    const title     = document.getElementById('charms-overlay-title');
+    const summary   = document.getElementById('charms-summary');
+    const footer    = document.getElementById('charms-footer');
+    const finishBtn = document.getElementById('charms-finish-btn');
+    if (opts.finished) {
+      const p = getProgress();
+      const count = CHARM_CPS.filter(cp => p[cp.id]).length;
+      document.getElementById('charms-summary-headline').textContent = charmsSummaryHeadline(count);
+      title.classList.add('hidden');
+      summary.classList.remove('hidden');
+      footer.classList.remove('hidden');
+      finishBtn.classList.add('hidden');
+    } else {
+      title.classList.remove('hidden');
+      summary.classList.add('hidden');
+      footer.classList.add('hidden');
+      finishBtn.classList.remove('hidden');
+    }
+    document.getElementById('charms-overlay').classList.add('visible');
+  }
+
+  document.getElementById('charms-overlay-close').addEventListener('click', () => {
+    document.getElementById('charms-overlay').classList.remove('visible');
+  });
+
+  document.getElementById('photos-btn').addEventListener('click', () => { showPhotosPage(); });
+  document.getElementById('photos-back-btn').addEventListener('click', () => { showCharmsPage(); });
+
+  document.getElementById('charms-finish-btn').addEventListener('click', () => {
+    document.getElementById('finish-modal').classList.add('visible');
+  });
+
+  // ── Finish confirmation modal ──────────────────────────────────
+  document.getElementById('finish-modal').addEventListener('click', e => {
+    if (e.target === document.getElementById('finish-modal')) {
+      document.getElementById('finish-modal').classList.remove('visible');
+    }
+  });
+
+  document.getElementById('finish-cancel-btn').addEventListener('click', () => {
+    document.getElementById('finish-modal').classList.remove('visible');
+  });
+
+  document.getElementById('finish-confirm-btn').addEventListener('click', () => {
+    document.getElementById('finish-modal').classList.remove('visible');
+    openCharmsOverlay({ finished: true });
+  });
+
+  // ── Location guide ─────────────────────────────────────────────
+  ;(function() {
+    const guide = document.getElementById('location-guide');
+    const steps = document.getElementById('location-guide-steps');
+    const isIOSDevice = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    steps.innerHTML = isIOSDevice
+      ? 'הגדרות ← פרטיות ← שירותי מיקום<br>← Safari ← <strong>"בשימוש באפליקציה"</strong>'
+      : 'הגדרות ← אפליקציות ← Chrome<br>← הרשאות ← מיקום ← <strong>אפשר</strong>';
+    document.getElementById('location-guide-close').addEventListener('click', () => {
+      guide.classList.remove('visible');
+    });
+    guide.addEventListener('click', e => {
+      if (e.target === guide) guide.classList.remove('visible');
+    });
+  })();
+
+  // ── Service Worker (PWA) ───────────────────────────────────────
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+  }
+
+  // ── PWA Install Banner ─────────────────────────────────────────
+  const banner      = document.getElementById('install-banner');
+  const installBtn  = document.getElementById('install-btn');
+  const dismissBtn  = document.getElementById('install-dismiss');
+  let deferredPrompt = null;
+
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+                    || window.navigator.standalone;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+  function showBanner() {
+    if (isStandalone) return;
+    banner.classList.add('show');
+  }
+
+  function hideBanner() {
+    banner.classList.remove('show');
+    sessionStorage.setItem('install-dismissed', '1');
+  }
+
+  // אנדרואיד / Chrome — prompt אוטומטי
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    // Banner shown only on onboarding slide 3
+  });
+
+  const iosGuide      = document.getElementById('ios-guide');
+  const iosGuideClose = document.getElementById('ios-guide-close');
+
+  function showIosGuide() {
+    iosGuide.classList.add('show');
+    hideBanner();
+  }
+  function hideIosGuide() {
+    iosGuide.classList.remove('show');
+    sessionStorage.setItem('install-dismissed', '1');
+  }
+
+  iosGuideClose.addEventListener('click', hideIosGuide);
+  iosGuide.addEventListener('click', e => { if (e.target === iosGuide) hideIosGuide(); });
+
+  installBtn.addEventListener('click', async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      hideBanner();
+    } else if (isIOS) {
+      showIosGuide();
+    }
+  });
+
+  dismissBtn.addEventListener('click', hideBanner);
+
+  // iOS — כותרת כפתור ההתקנה (banner מוצג מדף 3 של האונבורדינג)
+  if (isIOS) installBtn.textContent = 'איך מוסיפים?';
+</script>
+
+</body>
+</html>
